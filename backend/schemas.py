@@ -280,7 +280,8 @@ class AgendaDisplay(AgendaBase):
 class PresencaInfo(BaseModel):
     """Situação do check-in/check-out de uma vistoria (ver backend/presenca.py)."""
     situacao: str
-    exige_presenca: bool
+    exige_presenca: bool  # False: check-in opcional (vistoria anterior à exigência)
+    obrigatoria_desde: Optional[str] = None
     comissao_liberada: bool
     tolerancia_minutos: int
     checkin_liberado_em: Optional[str] = None

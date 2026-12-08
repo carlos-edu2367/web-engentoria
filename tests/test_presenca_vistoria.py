@@ -264,8 +264,45 @@ def test_vistoria_anterior_a_exigencia_paga_sem_presenca(api_client, vistor_toke
     relogio(18, 0, dia=dia_antigo)
     rel = _relatorio(api_client, vistor_token, dia=dia_antigo)
     item = _item_relatorio(rel, test_imovel.cod_imovel)
+    # No próprio dia o check-in é oferecido (opcional), mas a comissão já está liberada
+    assert item["presenca_situacao"] == "AGUARDANDO_CHECKIN"
+    assert item["comissao_vistoriador"] == 70
+    assert item["comissao_retida"] == 0
+
+    relogio(9, 0, dia=dia_antigo + timedelta(days=1))  # dia seguinte: some do radar
+    item = _item_relatorio(_relatorio(api_client, vistor_token, dia=dia_antigo), test_imovel.cod_imovel)
     assert item["presenca_situacao"] == "NAO_EXIGIDA"
     assert item["comissao_vistoriador"] == 70
+
+
+def test_checkin_opcional_antes_da_exigencia(api_client, vistor_token, admin_token, nova_vistoria, relogio, test_imovel):
+    dia = DESDE - timedelta(days=1)
+    agenda = nova_vistoria(dia=dia, valor=80)
+    relogio(9, 50, dia=dia)
+
+    lista = api_client.get(f"{AGENDA}/?periodo=todos", headers=_h(vistor_token)).json()
+    info = next(a for a in lista if a["id"] == str(agenda.id))["presenca_info"]
+    assert info["situacao"] == "AGUARDANDO_CHECKIN"
+    assert info["exige_presenca"] is False
+    assert info["comissao_liberada"] is True
+    assert info["obrigatoria_desde"] == str(DESDE)
+
+    resp = _checkin(api_client, vistor_token, agenda.id)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["situacao"] == "EM_ANDAMENTO"
+    assert resp.json()["comissao_liberada"] is True
+
+    # Sem check-out a comissão continua paga: ainda é opcional
+    item = _item_relatorio(_relatorio(api_client, vistor_token, dia=dia), test_imovel.cod_imovel)
+    assert item["comissao_vistoriador"] == 80
+
+    relogio(10, 40, dia=dia)
+    assert _checkout(api_client, vistor_token, agenda.id).json()["situacao"] == "CONCLUIDA"
+
+    # Gestão vê o registro; não há o que abonar
+    lst = api_client.get(f"{PRES}/?data_inicio={dia}", headers=_h(admin_token)).json()
+    assert next(i for i in lst if i["agenda_id"] == str(agenda.id))["presenca"]["situacao"] == "CONCLUIDA"
+    assert api_client.put(f"{PRES}/{agenda.id}/abonar", json={"observacao": "teste"}, headers=_h(admin_token)).status_code == 400
 
 
 def test_outro_vistoriador_nao_faz_checkin(api_client, db, nova_vistoria, relogio):

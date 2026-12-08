@@ -6,6 +6,7 @@ import { api } from './api.js';
 import { showNotification, sanitizeHTML } from './utils.js';
 
 const TZ = 'America/Sao_Paulo';
+const fmtDia = (iso) => iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '';
 const fmtHora = (iso) => iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: TZ }) : '--:--';
 
 const BADGES = {
@@ -21,8 +22,9 @@ const BADGES = {
 /** Etiqueta curta para o card da agenda (vazia quando não se aplica). */
 export function badgePresenca(ev, isToday) {
     const info = ev.presenca_info;
-    if (!info || !info.exige_presenca) return '';
-    if (info.situacao === 'AGUARDANDO_CHECKIN' && !isToday) return '';
+    if (!info || info.situacao === 'NAO_EXIGIDA') return '';
+    // Opcional: não marca a vistoria enquanto ele não usar o check-in
+    if (info.situacao === 'AGUARDANDO_CHECKIN' && (!isToday || !info.exige_presenca)) return '';
     const b = BADGES[info.situacao];
     if (!b) return '';
     return `<span class="text-[10px] font-bold px-2 py-0.5 rounded-md ${b.cls}">${b.label}</span>`;
@@ -71,17 +73,22 @@ const titulo = `
 export function renderPresenca(container, vistoria, onChange) {
     const info = vistoria.presenca_info;
     if (!container) return;
-    if (!info || !info.exige_presenca) {
+    if (!info || info.situacao === 'NAO_EXIGIDA') {
         container.innerHTML = '';
         return;
     }
+    const opcional = !info.exige_presenca;
+    const avisoOpcional = opcional
+        ? `<p class="text-xs font-bold text-teal-300 bg-teal-500/10 border border-teal-500/20 rounded-lg px-3 py-2">Opcional nesta vistoria: não muda o seu pagamento. Obrigatório a partir de ${fmtDia(info.obrigatoria_desde) || 'breve'}.</p>`
+        : '';
+    const naoPaga = opcional ? '' : ' Esta vistoria não será paga.';
 
     const atualizar = (novaInfo) => {
         vistoria.presenca_info = novaInfo;
         renderPresenca(container, vistoria, onChange);
         if (onChange) onChange(novaInfo);
     };
-    const prazo = `<p class="text-xs text-slate-400">Prazo do check-in: até <b class="text-slate-200">${fmtHora(info.checkin_limite)}</b> (tolerância de ${info.tolerancia_minutos} min). Sem check-in e check-out a vistoria não é paga.</p>`;
+    const prazo = `<p class="text-xs text-slate-400">Prazo do check-in: até <b class="text-slate-200">${fmtHora(info.checkin_limite)}</b> (tolerância de ${info.tolerancia_minutos} min).${opcional ? '' : ' Sem check-in e check-out a vistoria não é paga.'}</p>`;
 
     switch (info.situacao) {
         case 'AGUARDANDO_CHECKIN':
@@ -89,6 +96,7 @@ export function renderPresenca(container, vistoria, onChange) {
             const atrasado = info.situacao === 'SEM_CHECKIN';
             container.innerHTML = caixa(atrasado ? 'bg-red-900/10 border-red-500/30' : 'bg-slate-800/60 border-teal-500/30', `
                 ${titulo}
+                ${avisoOpcional}
                 ${atrasado
                     ? `<p class="text-sm text-red-300 font-medium">O prazo do check-in passou (${fmtHora(info.checkin_limite)}). Você ainda pode fazer, mas vai precisar informar o motivo e aguardar a liberação da administração.</p>`
                     : prazo}
@@ -161,7 +169,7 @@ export function renderPresenca(container, vistoria, onChange) {
         case 'RECUSADA':
             container.innerHTML = caixa('bg-red-900/10 border-red-500/30', `
                 ${titulo}
-                <p class="text-sm text-red-300">A administração recusou o check-in atrasado (${fmtHora(info.checkin_em)}, ${info.checkin_minutos_atraso} min de atraso). Esta vistoria não será paga.</p>
+                <p class="text-sm text-red-300">A administração recusou o check-in atrasado (${fmtHora(info.checkin_em)}, ${info.checkin_minutos_atraso} min de atraso).${naoPaga}</p>
                 ${info.liberacao_obs_adm ? `<p class="text-xs text-slate-400 italic">Motivo: “${sanitizeHTML(info.liberacao_obs_adm)}”</p>` : ''}
             `);
             break;
@@ -181,7 +189,7 @@ export function renderPresenca(container, vistoria, onChange) {
                     if (localizacao === undefined) return;
                     btn.querySelector('span').textContent = 'Registrando...';
                     const novaInfo = await api.checkout(vistoria.id, localizacao);
-                    showNotification('Check-out registrado. Vistoria contabilizada!');
+                    showNotification(opcional ? 'Check-out registrado!' : 'Check-out registrado. Vistoria contabilizada!');
                     atualizar(novaInfo);
                 } catch (e) {
                     showNotification(e.message || 'Erro ao fazer check-out', 'error');
@@ -197,13 +205,13 @@ export function renderPresenca(container, vistoria, onChange) {
         case 'CONCLUIDA':
             container.innerHTML = caixa('bg-emerald-900/10 border-emerald-500/30', `
                 ${titulo}
-                <p class="text-sm text-emerald-200">Check-in às <b>${fmtHora(info.checkin_em)}</b> · Check-out às <b>${fmtHora(info.checkout_em)}</b>. Vistoria contabilizada.</p>
+                <p class="text-sm text-emerald-200">Check-in às <b>${fmtHora(info.checkin_em)}</b> · Check-out às <b>${fmtHora(info.checkout_em)}</b>. ${opcional ? 'Teste registrado.' : 'Vistoria contabilizada.'}</p>
             `);
             break;
         case 'ABONADA':
             container.innerHTML = caixa('bg-violet-900/10 border-violet-500/30', `
                 ${titulo}
-                <p class="text-sm text-violet-200">Presença validada pela administração. Vistoria contabilizada.</p>
+                <p class="text-sm text-violet-200">Presença validada pela administração. ${opcional ? 'Teste registrado.' : 'Vistoria contabilizada.'}</p>
             `);
             break;
         default:

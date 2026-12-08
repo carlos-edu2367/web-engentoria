@@ -290,7 +290,7 @@ def get_meu_relatorio_vistoriador(
 
             situacao = presenca.situacao(v, cfg, momento)
             comissao = Decimal(v.valor_vistoriador or 0)
-            liberada = situacao in presenca.SITUACOES_COM_COMISSAO
+            liberada = presenca.comissao_liberada(v, cfg, momento)
             
             vistorias_por_imobiliaria[imob_nome].append(schemas.RelatorioVistoriaItem(
                 data=v.data,

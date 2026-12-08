@@ -1496,7 +1496,7 @@ def _get_relatorio_vistoriador_data(vistoriador_id: UUID, mes: int, ano: int, db
             # Sem check-in/check-out válido a comissão fica retida (backend/presenca.py)
             situacao = presenca.situacao(v, cfg_presenca, momento)
             comissao = Decimal(v.valor_vistoriador or 0)
-            liberada = situacao in presenca.SITUACOES_COM_COMISSAO
+            liberada = presenca.comissao_liberada(v, cfg_presenca, momento)
             
             vistorias_por_imobiliaria[imob_nome].append(schemas.RelatorioVistoriaItem(
                 data=v.data,

@@ -156,9 +156,9 @@ function renderResults(container, data) {
                                             <div class="font-mono text-white font-bold">${v.cod_imovel}</div>
                                             <div class="text-[10px] text-slate-500 truncate max-w-[100px]">${v.endereco}</div>
                                         </td>
-                                        <td class="px-4 py-3 text-xs text-right font-bold ${PRESENCA_RETIDA[v.presenca_situacao] ? 'text-amber-300' : 'text-emerald-400'}">
-                                            ${PRESENCA_RETIDA[v.presenca_situacao]
-                                                ? `<div class="line-through opacity-70">${formatCurrency(v.comissao_retida)}</div><div class="text-[10px] font-medium">${PRESENCA_RETIDA[v.presenca_situacao]}</div>`
+                                        <td class="px-4 py-3 text-xs text-right font-bold ${v.comissao_retida > 0 ? 'text-amber-300' : 'text-emerald-400'}">
+                                            ${v.comissao_retida > 0
+                                                ? `<div class="line-through opacity-70">${formatCurrency(v.comissao_retida)}</div><div class="text-[10px] font-medium">${PRESENCA_RETIDA[v.presenca_situacao] || 'Retida'}</div>`
                                                 : formatCurrency(v.comissao_vistoriador)}
                                         </td>
                                     </tr>
@@ -288,11 +288,11 @@ function showReportItemDetails(item, type) {
                         <p class="text-xs text-teal-500 uppercase font-bold">Sua Comissão</p>
                         <p class="text-emerald-400 font-bold text-lg">${formatCurrency(item.comissao_vistoriador)}</p>
                     </div>
-                    ${isVistoria && PRESENCA_RETIDA[item.presenca_situacao] ? `
+                    ${isVistoria && item.comissao_retida > 0 ? `
                     <div class="bg-slate-800 p-3 rounded-lg border border-amber-500/30">
                         <p class="text-xs text-amber-400 uppercase font-bold">Retido</p>
                         <p class="text-amber-300 font-bold text-lg">${formatCurrency(item.comissao_retida)}</p>
-                        <p class="text-[10px] text-slate-400">${PRESENCA_RETIDA[item.presenca_situacao]}</p>
+                        <p class="text-[10px] text-slate-400">${PRESENCA_RETIDA[item.presenca_situacao] || ''}</p>
                     </div>` : ''}
                 </div>
 

@@ -245,7 +245,7 @@ function linha(i, varioDias) {
             </td>
             <td class="py-2 pr-4 whitespace-nowrap">${checkin}</td>
             <td class="py-2 pr-4 whitespace-nowrap">${checkout}</td>
-            <td class="py-2 pr-4">${badge(p.situacao)}</td>
+            <td class="py-2 pr-4">${badge(p.situacao)}${!p.exige_presenca && p.situacao !== 'NAO_EXIGIDA' ? '<p class="text-[10px] text-gray-500 mt-0.5">opcional (antes da exigência)</p>' : ''}</td>
             <td class="py-2 pr-4 text-right whitespace-nowrap ${p.comissao_liberada ? 'text-green-300' : 'text-gray-500 line-through'}"
                 title="${p.comissao_liberada ? 'Comissão liberada' : 'Retida até a presença ser válida'}">${fmtBRL(i.valor_vistoriador)}</td>
             <td class="py-2 text-right whitespace-nowrap space-x-1">${acao}</td>

@@ -7,7 +7,8 @@ Pedido do cliente: o vistoriador faz check-in ao chegar na vistoria e check-out 
 - Check-in: de 60 min antes (`ANTECEDENCIA_MAXIMA`) até horário + tolerância. Depois disso exige justificativa (409 com `detail.code = "justificativa_necessaria"`) e fica `liberacao_status = PENDENTE`.
 - Check-out: só com check-in feito e, se atrasado, liberação `APROVADA`.
 - Admin: aprova/recusa o atraso (recusa exige motivo) ou abona a presença (`ABONADA`, ex.: celular sem bateria). Abono serve para qualquer situação sem comissão liberada.
-- Situação é calculada, não gravada: `NAO_EXIGIDA`, `AGUARDANDO_CHECKIN`, `SEM_CHECKIN`, `LIBERACAO_PENDENTE`, `RECUSADA`, `EM_ANDAMENTO`, `CONCLUIDA`, `ABONADA`. Comissão liberada em `NAO_EXIGIDA`, `CONCLUIDA`, `ABONADA`.
+- Antes de `presenca_obrigatoria_desde` o check-in é **opcional**: aparece para vistorias de hoje em diante (aviso "não muda o seu pagamento"), segue o mesmo fluxo e não mexe na comissão. `situacao()` diz o estado do check-in; quem diz se paga é `comissao_liberada()` (não exigida = sempre paga). Passado sem check-in = `NAO_EXIGIDA` (bloco escondido).
+- Situação é calculada, não gravada: `NAO_EXIGIDA`, `AGUARDANDO_CHECKIN`, `SEM_CHECKIN`, `LIBERACAO_PENDENTE`, `RECUSADA`, `EM_ANDAMENTO`, `CONCLUIDA`, `ABONADA`. Com presença obrigatória, comissão liberada em `CONCLUIDA` e `ABONADA`.
 - Só vale para os tipos de vistoria (ENTRADA, SAIDA, CONFERENCIA, AVERIGUACAO, COMPLEMENTO_VISITA). O segundo horário de vistoria dupla (FECHADO, valor 0) não exige.
 - Fuso: `TZ_APP` (padrão `America/Sao_Paulo`); `tzdata` está no requirements.
 - Localização é opcional (GPS pode falhar): a gestão vê "sem localização". Não há geocodificação do endereço do imóvel; a gestão abre o ponto no Google Maps.
