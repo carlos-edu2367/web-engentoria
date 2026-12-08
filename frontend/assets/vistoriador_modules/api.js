@@ -54,7 +54,17 @@ async function request(endpoint, options = {}) {
         const data = text ? JSON.parse(text) : {};
 
         if (!response.ok) {
-            throw new Error(data.detail || `Erro na requisição: ${response.status}`);
+            // detail pode ser texto ou objeto { code, message, ... } (ex.: check-in atrasado)
+            const detail = data.detail;
+            const err = new Error(
+                (typeof detail === 'string' ? detail : detail?.message) || `Erro na requisição: ${response.status}`
+            );
+            err.status = response.status;
+            if (detail && typeof detail === 'object') {
+                err.code = detail.code;
+                err.info = detail;
+            }
+            throw err;
         }
 
         return data;
@@ -82,6 +92,10 @@ export const api = {
     getDocumentos: (agendaId) => request(`/agenda/listar_documentos_agenda/${agendaId}`),
     uploadDocumento: (formData) => request(`/agenda/adicionar_documento_agendamento`, { method: 'POST', body: formData }),
     deleteDocumento: (docId) => request(`/agenda/deletar_documento/${docId}`, { method: 'DELETE' }),
+
+    // Check-in / check-out (dados: { lat, lng, precisao, justificativa })
+    checkin: (agendaId, dados) => request(`/agenda/presenca/${agendaId}/checkin`, { method: 'POST', body: JSON.stringify(dados) }),
+    checkout: (agendaId, dados) => request(`/agenda/presenca/${agendaId}/checkout`, { method: 'POST', body: JSON.stringify(dados) }),
 
     // Pendências
     getPendencias: () => request(`/agenda/laudos/pendencias`),

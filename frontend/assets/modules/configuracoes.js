@@ -31,6 +31,26 @@ async function renderConfiguracoesPage(config) {
                         <p class="text-xs text-gray-500 mt-1">Este é o valor fixo que o vistoriador receberá quando uma vistoria for marcada como improdutiva.</p>
                     </div>
 
+                    <div class="pt-4 border-t border-gray-700/50">
+                        <h3 class="text-sm font-bold text-white mb-1">Check-in / check-out do vistoriador</h3>
+                        <p class="text-xs text-gray-500 mb-3">A comissão da vistoria só é paga com check-in e check-out. Check-in depois da tolerância precisa da sua liberação em Operações → Check-in Vistoriadores.</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="tolerancia_checkin_minutos" class="block text-sm mb-1 text-gray-400">Tolerância para o check-in (minutos)</label>
+                                <input type="number" id="tolerancia_checkin_minutos" min="0" max="240" step="1" required
+                                    class="w-full bg-gray-700 rounded p-2 border border-gray-600 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500"
+                                    value="${sanitizeHTML(String(config.tolerancia_checkin_minutos ?? 15))}">
+                            </div>
+                            <div>
+                                <label for="presenca_obrigatoria_desde" class="block text-sm mb-1 text-gray-400">Exigir a partir de</label>
+                                <input type="date" id="presenca_obrigatoria_desde"
+                                    class="w-full bg-gray-700 rounded p-2 border border-gray-600 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500"
+                                    value="${sanitizeHTML(config.presenca_obrigatoria_desde || '')}">
+                                <p class="text-xs text-gray-500 mt-1">Vistorias antes desta data pagam sem check-in.</p>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="pt-4 flex justify-end">
                         <button type="submit" class="px-6 py-2 bg-cyan-600 hover:bg-cyan-500 rounded-lg font-bold transition-colors">
                             Salvar Alterações
@@ -58,8 +78,11 @@ async function renderConfiguracoesPage(config) {
         btn.textContent = 'Salvando...';
 
         const data = {
-            percentual_comissao_improdutiva: parseFloat(document.getElementById('percentual_comissao_improdutiva').value)
+            percentual_comissao_improdutiva: parseFloat(document.getElementById('percentual_comissao_improdutiva').value),
+            tolerancia_checkin_minutos: parseInt(document.getElementById('tolerancia_checkin_minutos').value, 10),
         };
+        const desde = document.getElementById('presenca_obrigatoria_desde').value;
+        if (desde) data.presenca_obrigatoria_desde = desde;
 
         try {
             await api.updateConfig(data);

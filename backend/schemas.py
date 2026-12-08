@@ -277,6 +277,61 @@ class AgendaDisplay(AgendaBase):
         from_attributes = True
 
 # NOVO: Schema específico para a visão do Vistoriador (sem o campo privado)
+class PresencaInfo(BaseModel):
+    """Situação do check-in/check-out de uma vistoria (ver backend/presenca.py)."""
+    situacao: str
+    exige_presenca: bool
+    comissao_liberada: bool
+    tolerancia_minutos: int
+    checkin_liberado_em: Optional[str] = None
+    checkin_limite: Optional[str] = None
+    checkin_em: Optional[str] = None
+    checkin_lat: Optional[float] = None
+    checkin_lng: Optional[float] = None
+    checkin_precisao: Optional[float] = None
+    checkin_atrasado: bool = False
+    checkin_minutos_atraso: int = 0
+    checkout_em: Optional[str] = None
+    checkout_lat: Optional[float] = None
+    checkout_lng: Optional[float] = None
+    checkout_precisao: Optional[float] = None
+    liberacao_status: Optional[str] = None
+    liberacao_justificativa: Optional[str] = None
+    liberacao_obs_adm: Optional[str] = None
+    liberacao_decidida_em: Optional[str] = None
+
+class LocalizacaoPresenca(BaseModel):
+    """Localização enviada pelo navegador; todos opcionais (GPS pode falhar)."""
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lng: Optional[float] = Field(None, ge=-180, le=180)
+    precisao: Optional[float] = Field(None, ge=0)
+
+class CheckinRequest(LocalizacaoPresenca):
+    justificativa: Optional[str] = Field(None, max_length=1000)
+
+class CheckoutRequest(LocalizacaoPresenca):
+    pass
+
+class LiberacaoPresencaDecisao(BaseModel):
+    aprovar: bool
+    observacao: Optional[str] = Field(None, max_length=1000)
+
+class AbonoPresencaRequest(BaseModel):
+    observacao: str = Field(..., min_length=3, max_length=1000)
+
+class PresencaAdminItem(BaseModel):
+    agenda_id: UUID
+    data: date
+    horario: str
+    tipo: Optional[str] = None
+    vistoriador_id: UUID
+    vistoriador_nome: str
+    cod_imovel: Optional[str] = None
+    endereco: Optional[str] = None
+    imobiliaria_nome: Optional[str] = None
+    valor_vistoriador: float = 0
+    presenca: PresencaInfo
+
 class AgendaVistoriadorDisplay(AgendaBase):
     id: UUID
     disponivel: bool
@@ -287,6 +342,7 @@ class AgendaVistoriadorDisplay(AgendaBase):
     nome_proprietario: Optional[str] = None
     vistoriador: UsuarioDisplay | None
     imovel: Optional[ImovelDisplay] = None
+    presenca_info: Optional[PresencaInfo] = None  # preenchido pela rota (não é coluna)
 
     class Config:
         from_attributes = True
@@ -465,6 +521,9 @@ class RelatorioVistoriaItem(BaseModel):
     comissao_vistoriador: float
     observacao_privada: Optional[str] = None
     observacao_vistoriador: Optional[str] = None
+    # Check-in/check-out: comissao_vistoriador fica 0 enquanto a presença não for válida
+    presenca_situacao: Optional[str] = None
+    comissao_retida: float = 0
 
 class RelatorioImprodutivaItem(BaseModel):
     data_vistoria_original: date
@@ -490,6 +549,7 @@ class RelatorioVistoriador(BaseModel):
     total_comissao_vistorias: float
     total_comissao_improdutivas: float
     total_geral_comissao: float
+    total_comissao_retida: float = 0  # vistorias sem check-in/check-out válido
     
 class RelatorioGeralItem(BaseModel):
     imobiliaria_nome: str
@@ -623,10 +683,14 @@ class CleanupPreviewResponse(BaseModel):
 # =================================================================
 
 class ConfiguracaoUpdate(BaseModel):
-    percentual_comissao_improdutiva: float = Field(..., ge=0)
+    percentual_comissao_improdutiva: Optional[float] = Field(None, ge=0)
+    tolerancia_checkin_minutos: Optional[int] = Field(None, ge=0, le=240)
+    presenca_obrigatoria_desde: Optional[date] = None
 
 class ConfiguracaoDisplay(BaseModel):
     percentual_comissao_improdutiva: float
+    tolerancia_checkin_minutos: Optional[int] = 15
+    presenca_obrigatoria_desde: Optional[date] = None
 
     class Config:
         from_attributes = True

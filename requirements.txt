@@ -21,6 +21,7 @@ requests
 apscheduler
 pypdf
 python-docx
+tzdata  # fuso America/Sao_Paulo (backend/presenca.py) em imagens sem /usr/share/zoneinfo
 
 # Dependências de teste
 pytest

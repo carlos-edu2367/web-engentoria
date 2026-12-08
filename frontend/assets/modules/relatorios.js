@@ -159,6 +159,15 @@ function renderRelatorioImobiliaria(data) {
  * ATUALIZADO: Agrupa por tipo de vistoria e remove coluna de observação.
  * @param {object} data - Os dados do relatório.
  */
+// Comissão retida por falta de check-in/check-out válido (ver Check-in Vistoriadores)
+const PRESENCA_RETIDA = {
+    AGUARDANDO_CHECKIN: 'falta check-in',
+    SEM_CHECKIN: 'sem check-in',
+    LIBERACAO_PENDENTE: 'aguardando liberação',
+    RECUSADA: 'atraso recusado',
+    EM_ANDAMENTO: 'falta check-out',
+};
+
 function renderRelatorioVistoriador(data) {
     const container = document.getElementById('report-results');
     const { vistorias_por_imobiliaria, improdutivas, total_comissao_vistorias, total_comissao_improdutivas, total_geral_comissao } = data;
@@ -216,7 +225,9 @@ function renderRelatorioVistoriador(data) {
                                         <td class="p-2">${new Date(v.data + 'T00:00:00').toLocaleDateString('pt-BR')}</td>
                                         <td class="p-2">${sanitizeHTML(v.cod_imovel)}</td>
                                         <td class="p-2">${sanitizeHTML(v.tipo_vistoria)}</td>
-                                        <td class="p-2">R$ ${(v.comissao_vistoriador || 0).toFixed(2)}</td>
+                                        <td class="p-2">${v.comissao_retida > 0
+                                            ? `<span class="line-through text-gray-500">R$ ${v.comissao_retida.toFixed(2)}</span> <span class="text-xs text-yellow-300">${PRESENCA_RETIDA[v.presenca_situacao] || 'retida'}</span>`
+                                            : `R$ ${(v.comissao_vistoriador || 0).toFixed(2)}`}</td>
                                     </tr>
                                 `).join('')}
                             </tbody>
@@ -276,6 +287,11 @@ function renderRelatorioVistoriador(data) {
                     <p class="text-xl font-bold text-white">R$ ${total_geral_comissao.toFixed(2)}</p>
                 </div>
             </div>
+            ${data.total_comissao_retida > 0 ? `
+                <p class="text-sm text-yellow-300 bg-yellow-900/20 border border-yellow-700/40 rounded-lg p-3 mb-4">
+                    R$ ${data.total_comissao_retida.toFixed(2)} retidos (não entram no total) por vistorias sem check-in/check-out válido.
+                    Para liberar, abone ou libere em <a href="#presenca" class="underline">Check-in Vistoriadores</a>.
+                </p>` : ''}
             ${tablesHTML}
         </div>
     `;

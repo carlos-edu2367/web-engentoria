@@ -13,7 +13,7 @@ import io
 import uuid, os, logging, unicodedata, re
 from ..supabase_client import supabase, gerar_url_assinada, deletar_arquivo_supabase
 
-from .. import models, schemas, auth
+from .. import models, schemas, auth, presenca
 from ..config import get_db
 from ..ia.servico import agendar_analise_ao_finalizar
 
@@ -91,7 +91,8 @@ def read_agenda_do_vistoriador(
     query = query.options(
         joinedload(models.Agenda.imovel).joinedload(models.Imovel.imobiliaria),
         joinedload(models.Agenda.imovel).joinedload(models.Imovel.cliente),
-        joinedload(models.Agenda.vistoriador)
+        joinedload(models.Agenda.vistoriador),
+        joinedload(models.Agenda.presenca)
     )
 
     # Aplico o filtro de STATUS
@@ -135,7 +136,112 @@ def read_agenda_do_vistoriador(
     # Ordeno os resultados por data e horário.
     vistorias = query.order_by(models.Agenda.data, models.Agenda.horario).all()
 
+    cfg = presenca.obter_config(db)
+    momento = presenca.agora()
+    for v in vistorias:
+        if v.tipo in presenca.TIPOS_VISTORIA:
+            v.presenca_info = presenca.resumo(v, cfg, momento)
+
     return vistorias
+
+
+# =================================================================
+# --- Check-in / check-out (regras em backend/presenca.py) ---
+# =================================================================
+
+def _agenda_para_presenca(db: Session, agenda_id: UUID, vistoriador: models.Usuario) -> models.Agenda:
+    agenda = db.query(models.Agenda).options(joinedload(models.Agenda.presenca)).filter(
+        models.Agenda.id == agenda_id,
+        models.Agenda.vistoriador_id == vistoriador.id,
+        models.Agenda.is_deleted == False,
+    ).first()
+    if not agenda:
+        raise HTTPException(status_code=404, detail="Vistoria não encontrada.")
+    if agenda.tipo not in presenca.TIPOS_VISTORIA or not agenda.imovel_id:
+        raise HTTPException(status_code=400, detail="Este horário não é uma vistoria agendada.")
+    return agenda
+
+
+@router.post("/presenca/{agenda_id}/checkin", response_model=schemas.PresencaInfo, summary="Check-in do vistoriador na vistoria")
+def fazer_checkin(
+    agenda_id: UUID,
+    dados: schemas.CheckinRequest,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(auth.get_current_active_vistoriador)
+):
+    agenda = _agenda_para_presenca(db, agenda_id, current_user)
+    cfg = presenca.obter_config(db)
+    momento = presenca.agora()
+
+    p = agenda.presenca
+    if p and p.liberacao_status == "ABONADA":
+        raise HTTPException(status_code=400, detail="A presença desta vistoria já foi validada pela administração.")
+    if p and p.checkin_em:
+        raise HTTPException(status_code=409, detail="O check-in desta vistoria já foi feito.")
+
+    liberado_em = presenca.horario_agendado(agenda) - presenca.ANTECEDENCIA_MAXIMA
+    if momento < liberado_em:
+        raise HTTPException(
+            status_code=400,
+            detail=f"O check-in fica disponível a partir de {liberado_em.strftime('%d/%m às %H:%M')}."
+        )
+
+    limite = presenca.limite_checkin(agenda, cfg["tolerancia"])
+    atrasado = momento > limite
+    justificativa = (dados.justificativa or "").strip()
+    minutos_atraso = 0
+    if atrasado:
+        minutos_atraso = int((momento - presenca.horario_agendado(agenda)).total_seconds() // 60)
+        if not justificativa:
+            # O frontend pede o motivo e reenvia; o código permite tratar sem comparar texto.
+            raise HTTPException(status_code=409, detail={
+                "code": "justificativa_necessaria",
+                "message": (f"Você está {minutos_atraso} min atrasado (tolerância de {cfg['tolerancia']} min). "
+                            "Informe o motivo: o check-in vai precisar de liberação da administração."),
+                "minutos_atraso": minutos_atraso,
+            })
+
+    if not p:
+        p = models.PresencaVistoria(agenda_id=agenda.id, vistoriador_id=current_user.id)
+        db.add(p)
+        agenda.presenca = p
+    p.checkin_em = momento
+    p.checkin_lat, p.checkin_lng, p.checkin_precisao = dados.lat, dados.lng, dados.precisao
+    p.checkin_atrasado = atrasado
+    p.checkin_minutos_atraso = minutos_atraso
+    if atrasado:
+        p.liberacao_status = "PENDENTE"
+        p.liberacao_justificativa = justificativa
+    db.commit()
+    db.refresh(agenda)
+    return presenca.resumo(agenda, cfg)
+
+
+@router.post("/presenca/{agenda_id}/checkout", response_model=schemas.PresencaInfo, summary="Check-out do vistoriador ao terminar a vistoria")
+def fazer_checkout(
+    agenda_id: UUID,
+    dados: schemas.CheckoutRequest,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(auth.get_current_active_vistoriador)
+):
+    agenda = _agenda_para_presenca(db, agenda_id, current_user)
+    cfg = presenca.obter_config(db)
+    p = agenda.presenca
+
+    if not p or not p.checkin_em:
+        raise HTTPException(status_code=400, detail="Faça o check-in antes do check-out.")
+    if p.checkout_em:
+        raise HTTPException(status_code=409, detail="O check-out desta vistoria já foi feito.")
+    if p.checkin_atrasado and p.liberacao_status == "PENDENTE":
+        raise HTTPException(status_code=403, detail="Check-in atrasado: aguarde a liberação da administração para fazer o check-out.")
+    if p.checkin_atrasado and p.liberacao_status == "RECUSADA":
+        raise HTTPException(status_code=403, detail="A administração recusou a liberação do check-in atrasado desta vistoria.")
+
+    p.checkout_em = presenca.agora()
+    p.checkout_lat, p.checkout_lng, p.checkout_precisao = dados.lat, dados.lng, dados.precisao
+    db.commit()
+    db.refresh(agenda)
+    return presenca.resumo(agenda, cfg)
 
 @router.get("/meu-relatorio", response_model=schemas.RelatorioVistoriador, summary="Gerar relatório mensal para o vistoriador logado")
 def get_meu_relatorio_vistoriador(
@@ -155,8 +261,11 @@ def get_meu_relatorio_vistoriador(
         extract('month', models.Agenda.data) == mes,
         models.Agenda.tipo.in_(['ENTRADA', 'SAIDA', 'CONFERENCIA', 'AVERIGUACAO', 'COMPLEMENTO_VISITA'])
     ).options(
-        joinedload(models.Agenda.imovel).joinedload(models.Imovel.imobiliaria)
+        joinedload(models.Agenda.imovel).joinedload(models.Imovel.imobiliaria),
+        joinedload(models.Agenda.presenca)
     ).order_by(models.Agenda.data.asc()).all()
+    cfg = presenca.obter_config(db)
+    momento = presenca.agora()
 
     # Busca vistorias improdutivas do vistoriador no período
     improdutivas = db.query(models.VistoriaImprodutiva).join(
@@ -172,11 +281,16 @@ def get_meu_relatorio_vistoriador(
 
     vistorias_por_imobiliaria = {}
     total_comissao_vistorias = Decimal(0)
+    total_comissao_retida = Decimal(0)
     for v in vistorias_normais:
         if v.imovel and v.imovel.imobiliaria:
             imob_nome = v.imovel.imobiliaria.nome
             if imob_nome not in vistorias_por_imobiliaria:
                 vistorias_por_imobiliaria[imob_nome] = []
+
+            situacao = presenca.situacao(v, cfg, momento)
+            comissao = Decimal(v.valor_vistoriador or 0)
+            liberada = situacao in presenca.SITUACOES_COM_COMISSAO
             
             vistorias_por_imobiliaria[imob_nome].append(schemas.RelatorioVistoriaItem(
                 data=v.data,
@@ -186,10 +300,15 @@ def get_meu_relatorio_vistoriador(
                 tipo_mobilia=v.imovel.mobiliado,
                 tipo_vistoria=v.tipo,
                 valor=v.valor_final_vistoria or 0,
-                comissao_vistoriador=v.valor_vistoriador or 0,
-                observacao_vistoriador=v.observacao_vistoriador
+                comissao_vistoriador=comissao if liberada else 0,
+                observacao_vistoriador=v.observacao_vistoriador,
+                presenca_situacao=situacao,
+                comissao_retida=0 if liberada else comissao,
             ))
-            total_comissao_vistorias += v.valor_vistoriador or 0
+            if liberada:
+                total_comissao_vistorias += comissao
+            else:
+                total_comissao_retida += comissao
 
     improdutivas_formatadas = []
     total_comissao_improdutivas = Decimal(0)
@@ -210,7 +329,8 @@ def get_meu_relatorio_vistoriador(
         improdutivas=improdutivas_formatadas,
         total_comissao_vistorias=total_comissao_vistorias,
         total_comissao_improdutivas=total_comissao_improdutivas,
-        total_geral_comissao=total_comissao_vistorias + total_comissao_improdutivas
+        total_geral_comissao=total_comissao_vistorias + total_comissao_improdutivas,
+        total_comissao_retida=total_comissao_retida
     )
 
 

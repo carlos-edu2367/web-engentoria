@@ -1,11 +1,12 @@
 # backend/models.py
 
 from sqlalchemy import (Boolean, Column, ForeignKey, String, DateTime,
-                        Date, Numeric, Text, Integer)
+                        Date, Numeric, Text, Integer, Float)
 from sqlalchemy.dialects.postgresql import UUID, TIMESTAMP, TEXT, JSON
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func, true
 import uuid
+from datetime import date
 
 # Importo a Base que declarei no config.py
 from .config import Base
@@ -176,6 +177,7 @@ class Agenda(Base):
     documentos = relationship("DocumentoAgenda", back_populates="agenda", cascade="all, delete-orphan")
     comentarios = relationship("ComentarioVistoria", back_populates="agenda", cascade="all, delete-orphan")
     laudos = relationship("Laudo", back_populates="agenda", cascade="all, delete-orphan")
+    presenca = relationship("PresencaVistoria", back_populates="agenda", uselist=False, cascade="all, delete-orphan")
     
     # Novo relacionamento reverso para saber de onde veio o agendamento
     solicitacao_origem = relationship("SolicitacaoAgendamento", back_populates="agenda_resultante", uselist=False)
@@ -327,6 +329,10 @@ class Configuracao(Base):
     id = Column(Integer, primary_key=True, default=1)
     max_arquivos = Column(Integer, nullable=False, default=10)
     percentual_comissao_improdutiva = Column(Numeric(10, 2), nullable=False, default=30.0)
+    # Check-in/check-out do vistoriador (migrations/0003_presenca_vistoria.sql)
+    tolerancia_checkin_minutos = Column(Integer, nullable=False, default=15, server_default="15")
+    # Vistorias a partir desta data só pagam comissão com check-in e check-out válidos
+    presenca_obrigatoria_desde = Column(Date, nullable=True, default=date.today)
     updated_at = Column(TIMESTAMP(timezone=True), default=func.now(), onupdate=func.now())
 
 # --- Tabela para Tokens de Recuperação de Senha ---
@@ -544,3 +550,38 @@ class ItemNaoConformidade(Base):
     updated_at = Column(TIMESTAMP(timezone=True), default=func.now(), onupdate=func.now())
 
     analise = relationship("AnaliseNaoConformidade", back_populates="itens")
+
+
+# --- Check-in / check-out do vistoriador na vistoria (1 por agenda) ---
+# Regras em backend/presenca.py. A comissão da vistoria só é paga com presença válida:
+# check-in até horário + tolerância e check-out; check-in atrasado precisa de liberação
+# do admin antes do check-out. O admin também pode abonar a presença.
+class PresencaVistoria(Base):
+    __tablename__ = "presencas_vistoria"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    agenda_id = Column(UUID(as_uuid=True), ForeignKey("agenda.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
+    vistoriador_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    checkin_em = Column(TIMESTAMP(timezone=True), nullable=True)
+    checkin_lat = Column(Float, nullable=True)
+    checkin_lng = Column(Float, nullable=True)
+    checkin_precisao = Column(Float, nullable=True)  # metros, informado pelo navegador
+    checkin_atrasado = Column(Boolean, nullable=False, default=False)
+    checkin_minutos_atraso = Column(Integer, nullable=False, default=0)
+
+    checkout_em = Column(TIMESTAMP(timezone=True), nullable=True)
+    checkout_lat = Column(Float, nullable=True)
+    checkout_lng = Column(Float, nullable=True)
+    checkout_precisao = Column(Float, nullable=True)
+
+    # None | PENDENTE | APROVADA | RECUSADA | ABONADA
+    liberacao_status = Column(TEXT, nullable=True, index=True)
+    liberacao_justificativa = Column(Text, nullable=True)  # motivo do atraso, escrito pelo vistoriador
+    liberacao_obs_adm = Column(Text, nullable=True)
+    liberacao_decidida_em = Column(TIMESTAMP(timezone=True), nullable=True)
+    liberacao_decidida_por = Column(UUID(as_uuid=True), ForeignKey("usuarios.id", ondelete="SET NULL"), nullable=True)
+
+    created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
+    updated_at = Column(TIMESTAMP(timezone=True), default=func.now(), onupdate=func.now())
+
+    agenda = relationship("Agenda", back_populates="presenca")

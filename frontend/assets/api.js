@@ -302,6 +302,15 @@ export const api = {
     testarIA: (data) => apiFetch('/ia/testar', 'POST', data),
     listarModelosIA: (provider, atualizar = false) => apiFetch(`/ia/modelos?provider=${encodeURIComponent(provider)}&atualizar=${atualizar}`),
     getUsoIA: (dias = 30) => apiFetch(`/ia/uso?dias=${dias}`),
+
+    // Check-in / check-out dos vistoriadores
+    getPresencas: (params = {}) => {
+        const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+        return apiFetch(`/presencas/${q ? `?${q}` : ''}`);
+    },
+    getPresencasPendentesTotal: () => apiFetch('/presencas/pendentes/total'),
+    decidirLiberacaoPresenca: (agendaId, aprovar, observacao) => apiFetch(`/presencas/${agendaId}/liberacao`, 'PUT', { aprovar, observacao }),
+    abonarPresenca: (agendaId, observacao) => apiFetch(`/presencas/${agendaId}/abonar`, 'PUT', { observacao }),
     
     // --- NOVAS ROTAS DE IMPRODUTIVAS (PARTE 5) ---
     getImprodutivas: (skip = 0, limit = 50) => apiFetch(`/improdutivas/?skip=${skip}&limit=${limit}`),

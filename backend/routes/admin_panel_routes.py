@@ -22,7 +22,7 @@ from pydantic import BaseModel, EmailStr
 from ..supabase_client import deletar_arquivo_supabase, supabase, gerar_url_assinada
 
 load_dotenv()
-from .. import models, schemas, auth
+from .. import models, schemas, auth, presenca
 
 # Imports para geração de relatórios
 import openpyxl
@@ -512,10 +512,13 @@ def get_financial_stats(db: Session = Depends(get_db)):
     end_of_previous_month_comparative = start_of_previous_month + timedelta(days=today.day - 1)
 
     # Função auxiliar para evitar repetição de código
+    condicao_comissao = presenca.condicao_comissao_liberada(presenca.obter_config(db)["desde"])
+
     def get_financials_for_period(start_date, end_date):
         results = db.query(
             func.coalesce(func.sum(models.Agenda.valor_final_vistoria), 0),
-            func.coalesce(func.sum(models.Agenda.valor_vistoriador), 0)
+            # Comissão só conta com check-in/check-out válido (backend/presenca.py)
+            func.coalesce(func.sum(case((condicao_comissao, models.Agenda.valor_vistoriador), else_=0)), 0)
         ).filter(
             models.Agenda.data.between(start_date, end_date),
             models.Agenda.is_deleted == False,
@@ -644,7 +647,10 @@ def get_vistoriador_details(vistoriador_id: UUID, db: Session = Depends(get_db))
         extract('year', models.Agenda.data).label('ano'),
         extract('month', models.Agenda.data).label('mes'),
         func.count(models.Agenda.id).label('total_vistorias'),
-        func.sum(models.Agenda.valor_vistoriador).label('total_comissao')
+        func.sum(case(
+            (presenca.condicao_comissao_liberada(presenca.obter_config(db)["desde"]), models.Agenda.valor_vistoriador),
+            else_=0
+        )).label('total_comissao')
     ).filter(
         models.Agenda.vistoriador_id == vistoriador_id,
         models.Agenda.data >= six_months_ago,
@@ -1240,6 +1246,7 @@ def mark_vistoria_improdutiva(
     )
     db.add(nova_improdutiva)
 
+    presenca.descartar(db, db_agenda.id)
     db_agenda.imovel_id = None
     db_agenda.tipo = "LIVRE"
     db_agenda.disponivel = True
@@ -1266,6 +1273,7 @@ def cancelar_vistoria(
     if not db_agenda:
         raise HTTPException(status_code=404, detail="Agendamento não encontrado")
 
+    presenca.descartar(db, db_agenda.id)
     db_agenda.imovel_id = None
     db_agenda.tipo = "LIVRE"
     db_agenda.disponivel = True
@@ -1298,6 +1306,9 @@ def reagendar_vistoria(agenda_id: UUID, reagendamento: schemas.AgendaReagendar, 
     db_agenda_destino.valor_vistoriador = db_agenda_origem.valor_vistoriador
     db_agenda_destino.disponivel = False
 
+    # Check-in/check-out ficam com o horário antigo; o novo horário começa sem presença
+    presenca.descartar(db, db_agenda_origem.id)
+    presenca.descartar(db, db_agenda_destino.id)
     db_agenda_origem.imovel_id = None
     db_agenda_origem.tipo = "LIVRE"
     db_agenda_origem.disponivel = True
@@ -1381,7 +1392,7 @@ def update_configuracoes(config_update: schemas.ConfiguracaoUpdate, db: Session 
     db_config = db.query(models.Configuracao).first()
     if not db_config:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Configurações não encontradas.")
-    update_data = config_update.model_dump(exclude_unset=True)
+    update_data = config_update.model_dump(exclude_unset=True, exclude_none=True)
     for key, value in update_data.items():
         setattr(db_config, key, value)
     db.commit()
@@ -1457,7 +1468,12 @@ def _get_relatorio_vistoriador_data(vistoriador_id: UUID, mes: int, ano: int, db
         extract('year', models.Agenda.data) == ano,
         extract('month', models.Agenda.data) == mes,
         models.Agenda.tipo.in_(['ENTRADA', 'SAIDA', 'CONFERENCIA', 'AVERIGUACAO', 'COMPLEMENTO_VISITA'])
-    ).options(joinedload(models.Agenda.imovel).joinedload(models.Imovel.imobiliaria)).order_by(models.Agenda.data.asc()).all() # ORDENAÇÃO ADICIONADA
+    ).options(
+        joinedload(models.Agenda.imovel).joinedload(models.Imovel.imobiliaria),
+        joinedload(models.Agenda.presenca)
+    ).order_by(models.Agenda.data.asc()).all() # ORDENAÇÃO ADICIONADA
+    cfg_presenca = presenca.obter_config(db)
+    momento = presenca.agora()
 
     improdutivas = db.query(models.VistoriaImprodutiva).join(
         models.Agenda, models.VistoriaImprodutiva.agenda_id_original == models.Agenda.id
@@ -1470,11 +1486,17 @@ def _get_relatorio_vistoriador_data(vistoriador_id: UUID, mes: int, ano: int, db
     
     vistorias_por_imobiliaria = {}
     total_comissao_vistorias = Decimal(0)
+    total_comissao_retida = Decimal(0)
     for v in vistorias_normais:
         if v.imovel and v.imovel.imobiliaria:
             imob_nome = v.imovel.imobiliaria.nome
             if imob_nome not in vistorias_por_imobiliaria:
                 vistorias_por_imobiliaria[imob_nome] = []
+
+            # Sem check-in/check-out válido a comissão fica retida (backend/presenca.py)
+            situacao = presenca.situacao(v, cfg_presenca, momento)
+            comissao = Decimal(v.valor_vistoriador or 0)
+            liberada = situacao in presenca.SITUACOES_COM_COMISSAO
             
             vistorias_por_imobiliaria[imob_nome].append(schemas.RelatorioVistoriaItem(
                 data=v.data,
@@ -1484,10 +1506,15 @@ def _get_relatorio_vistoriador_data(vistoriador_id: UUID, mes: int, ano: int, db
                 tipo_mobilia=v.imovel.mobiliado,
                 tipo_vistoria=v.tipo,
                 valor=float(v.valor_final_vistoria or 0),
-                comissao_vistoriador=float(v.valor_vistoriador or 0),
+                comissao_vistoriador=float(comissao) if liberada else 0,
                 observacao_privada=v.observacao_privada,
+                presenca_situacao=situacao,
+                comissao_retida=0 if liberada else float(comissao),
             ))
-            total_comissao_vistorias += v.valor_vistoriador or 0
+            if liberada:
+                total_comissao_vistorias += comissao
+            else:
+                total_comissao_retida += comissao
 
     improdutivas_formatadas = [
         schemas.RelatorioImprodutivaItem(
@@ -1507,7 +1534,8 @@ def _get_relatorio_vistoriador_data(vistoriador_id: UUID, mes: int, ano: int, db
         improdutivas=improdutivas_formatadas,
         total_comissao_vistorias=total_comissao_vistorias,
         total_comissao_improdutivas=total_comissao_improdutivas,
-        total_geral_comissao=total_comissao_vistorias + Decimal(total_comissao_improdutivas)
+        total_geral_comissao=total_comissao_vistorias + Decimal(total_comissao_improdutivas),
+        total_comissao_retida=total_comissao_retida
     )
 
 def _get_relatorio_geral_data(mes: int, ano: int, db: Session) -> List[schemas.RelatorioImobiliaria]:
@@ -2244,7 +2272,8 @@ def get_valores_totais_email(
             .filter(
                 models.Agenda.vistoriador_id == vistoriador.id,
                 extract("year", models.Agenda.data) == ano,
-                extract("month", models.Agenda.data) == mes
+                extract("month", models.Agenda.data) == mes,
+                presenca.condicao_comissao_liberada(presenca.obter_config(db)["desde"])
             )
             .scalar()
             or Decimal(0)

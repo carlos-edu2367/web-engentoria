@@ -14,6 +14,7 @@ from .routes import auth_routes, agenda_routes, suporte_routes, admin_routes, im
 from .routes import admin_panel_routes # Rota para o novo painel de admin
 from .routes import vistoria_valores_routes # Rota para manipulação de valores de vistorias
 from .routes import nao_conformidades_routes # Laudo de não conformidades (IA)
+from .routes import presenca_admin_routes # Check-in/check-out dos vistoriadores
 from .ia.servico import varrer_analises_pendentes
 from .migrar import aplicar_migrations
 from . import models
@@ -75,6 +76,7 @@ app.include_router(agendamento_externo_routes.router_protected, prefix=api_prefi
 app.include_router(agendamento_externo_routes.router_public, prefix=api_prefix)
 app.include_router(nao_conformidades_routes.router_admin, prefix=api_prefix)
 app.include_router(nao_conformidades_routes.router_imobiliaria, prefix=api_prefix)
+app.include_router(presenca_admin_routes.router, prefix=api_prefix)
 
 # --- SERVINDO O FRONTEND (Opcional, para desenvolvimento) ---
 # Monta a pasta 'assets' do frontend

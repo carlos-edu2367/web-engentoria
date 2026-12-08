@@ -1,0 +1,28 @@
+# Check-in / check-out do vistoriador
+
+Pedido do cliente: o vistoriador faz check-in ao chegar na vistoria e check-out ao terminar, para a Ludmila (gestão) acompanhar se ele está no local e cobrar prazo. Só ganha a vistoria com check-in e check-out; tolerância de 15 min no check-in; atrasado precisa de validação administrativa para poder fazer o check-out. Localização quando possível.
+
+## Regras (`backend/presenca.py`)
+- Tabela `presencas_vistoria` (1 por agenda, criada pelo `create_all`). Colunas novas em `configuracoes`: `tolerancia_checkin_minutos` (15) e `presenca_obrigatoria_desde` (migration `0003`, preenche com o dia seguinte ao deploy no horário de Brasília).
+- Check-in: de 60 min antes (`ANTECEDENCIA_MAXIMA`) até horário + tolerância. Depois disso exige justificativa (409 com `detail.code = "justificativa_necessaria"`) e fica `liberacao_status = PENDENTE`.
+- Check-out: só com check-in feito e, se atrasado, liberação `APROVADA`.
+- Admin: aprova/recusa o atraso (recusa exige motivo) ou abona a presença (`ABONADA`, ex.: celular sem bateria). Abono serve para qualquer situação sem comissão liberada.
+- Situação é calculada, não gravada: `NAO_EXIGIDA`, `AGUARDANDO_CHECKIN`, `SEM_CHECKIN`, `LIBERACAO_PENDENTE`, `RECUSADA`, `EM_ANDAMENTO`, `CONCLUIDA`, `ABONADA`. Comissão liberada em `NAO_EXIGIDA`, `CONCLUIDA`, `ABONADA`.
+- Só vale para os tipos de vistoria (ENTRADA, SAIDA, CONFERENCIA, AVERIGUACAO, COMPLEMENTO_VISITA). O segundo horário de vistoria dupla (FECHADO, valor 0) não exige.
+- Fuso: `TZ_APP` (padrão `America/Sao_Paulo`); `tzdata` está no requirements.
+- Localização é opcional (GPS pode falhar): a gestão vê "sem localização". Não há geocodificação do endereço do imóvel; a gestão abre o ponto no Google Maps.
+
+## Onde a comissão é filtrada
+- Relatórios por item (`/agenda/meu-relatorio` e `_get_relatorio_vistoriador_data`, que alimenta tela, PDF e Excel da gestão): `comissao_vistoriador = 0` quando retida, com `comissao_retida` e `presenca_situacao`; total retido em `total_comissao_retida`.
+- Somas SQL: `presenca.condicao_comissao_liberada(desde)` no dashboard financeiro, no histórico do vistoriador e no e-mail mensal.
+- Faturamento da imobiliária não muda.
+- Cancelar, reagendar e marcar improdutiva chamam `presenca.descartar` (o horário volta a ficar livre e não pode herdar a presença).
+
+## Rotas
+- Vistoriador: `POST /agenda/presenca/{agenda_id}/checkin` e `/checkout` (`lat`, `lng`, `precisao`, `justificativa`). `GET /agenda/` traz `presenca_info` em cada vistoria.
+- Gestão (`backend/routes/presenca_admin_routes.py`): `GET /admin-panel/presencas/` (data_inicio, data_fim, vistoriador_id, situacao; `situacao=LIBERACAO_PENDENTE` sem datas lista todas as pendentes), `GET /presencas/pendentes/total`, `PUT /presencas/{id}/liberacao`, `PUT /presencas/{id}/abonar`.
+
+## Frontend
+- Vistoriador: `vistoriador_modules/presenca.js` (bloco no modal da vistoria + etiqueta no card), relatório mostra o retido.
+- Gestão: `modules/presenca.js`, rota `#presenca` (menu Operações → "Check-in Vistoriadores", com badge de pendentes). Tolerância e data de início em Configurações.
+- Testes: `tests/test_presenca_vistoria.py` (o "agora" é controlado por monkeypatch em `presenca.agora`).

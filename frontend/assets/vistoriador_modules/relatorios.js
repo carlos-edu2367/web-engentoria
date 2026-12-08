@@ -76,6 +76,15 @@ export async function renderRelatorios(container) {
     });
 }
 
+// Situações de check-in/check-out em que a comissão ainda não foi liberada
+const PRESENCA_RETIDA = {
+    AGUARDANDO_CHECKIN: 'Falta check-in',
+    SEM_CHECKIN: 'Sem check-in',
+    LIBERACAO_PENDENTE: 'Aguardando liberação',
+    RECUSADA: 'Atraso recusado',
+    EM_ANDAMENTO: 'Falta check-out',
+};
+
 function renderResults(container, data) {
     // 1. Cards de Totais (Mobile First Grid)
     const totalsHTML = `
@@ -97,6 +106,12 @@ function renderResults(container, data) {
                     <p class="text-xl font-bold text-amber-400">${formatCurrency(data.total_comissao_improdutivas)}</p>
                 </div>
             </div>
+            ${data.total_comissao_retida > 0 ? `
+            <div class="bg-amber-900/10 p-4 rounded-xl border border-amber-500/30">
+                <p class="text-[10px] text-amber-400 uppercase font-bold tracking-wider">Retido por falta de check-in/check-out</p>
+                <p class="text-xl font-bold text-amber-300">${formatCurrency(data.total_comissao_retida)}</p>
+                <p class="text-xs text-slate-400 mt-1">Não entra no total. Faça o check-in e o check-out nas vistorias, ou peça a liberação à administração.</p>
+            </div>` : ''}
         </div>
     `;
 
@@ -141,7 +156,11 @@ function renderResults(container, data) {
                                             <div class="font-mono text-white font-bold">${v.cod_imovel}</div>
                                             <div class="text-[10px] text-slate-500 truncate max-w-[100px]">${v.endereco}</div>
                                         </td>
-                                        <td class="px-4 py-3 text-xs text-right font-bold text-emerald-400">${formatCurrency(v.comissao_vistoriador)}</td>
+                                        <td class="px-4 py-3 text-xs text-right font-bold ${PRESENCA_RETIDA[v.presenca_situacao] ? 'text-amber-300' : 'text-emerald-400'}">
+                                            ${PRESENCA_RETIDA[v.presenca_situacao]
+                                                ? `<div class="line-through opacity-70">${formatCurrency(v.comissao_retida)}</div><div class="text-[10px] font-medium">${PRESENCA_RETIDA[v.presenca_situacao]}</div>`
+                                                : formatCurrency(v.comissao_vistoriador)}
+                                        </td>
                                     </tr>
                                     `;
                                 }).join('')}
@@ -269,6 +288,12 @@ function showReportItemDetails(item, type) {
                         <p class="text-xs text-teal-500 uppercase font-bold">Sua Comissão</p>
                         <p class="text-emerald-400 font-bold text-lg">${formatCurrency(item.comissao_vistoriador)}</p>
                     </div>
+                    ${isVistoria && PRESENCA_RETIDA[item.presenca_situacao] ? `
+                    <div class="bg-slate-800 p-3 rounded-lg border border-amber-500/30">
+                        <p class="text-xs text-amber-400 uppercase font-bold">Retido</p>
+                        <p class="text-amber-300 font-bold text-lg">${formatCurrency(item.comissao_retida)}</p>
+                        <p class="text-[10px] text-slate-400">${PRESENCA_RETIDA[item.presenca_situacao]}</p>
+                    </div>` : ''}
                 </div>
 
                 ${isVistoria && item.observacao_vistoriador ? `

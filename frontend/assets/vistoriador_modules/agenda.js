@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { openModal, closeModal, formatDate, showNotification, sanitizeHTML } from './utils.js';
+import { renderPresenca, badgePresenca } from './presenca.js';
 
 // Estado local para controle dos filtros
 let currentFilter = 'week'; // Padrão: 'week', 'last_15', 'next_15'
@@ -118,7 +119,7 @@ async function loadAgendaList(filterType) {
                         <span class="text-sm text-slate-600 font-medium">${dateFull}</span>
                     </div>
                     <div class="space-y-3">
-                        ${events.map(ev => renderCard(ev, isPast)).join('')}
+                        ${events.map(ev => renderCard(ev, isPast, isToday)).join('')}
                     </div>
                 </div>
             `;
@@ -182,12 +183,14 @@ function groupEventsByDay(events) {
     }, {});
 }
 
-function renderCard(ev, isPast) {
+function renderCard(ev, isPast, isToday = false) {
     const isLivre = !ev.imovel;
     const tipoColor = ev.tipo === 'ENTRADA' ? 'text-teal-400 bg-teal-400/10' : 
                       ev.tipo === 'SAIDA' ? 'text-blue-400 bg-blue-400/10' : 
                       'text-slate-400 bg-slate-700/50';
-    const opacityClass = isPast ? 'opacity-60 grayscale' : '';
+    // Vistoria passada com pendência de presença não fica apagada: precisa de atenção
+    const pendente = ['SEM_CHECKIN', 'EM_ANDAMENTO', 'LIBERACAO_PENDENTE'].includes(ev.presenca_info?.situacao);
+    const opacityClass = isPast && !pendente ? 'opacity-60 grayscale' : '';
 
     if (isLivre) {
         return `
@@ -219,6 +222,7 @@ function renderCard(ev, isPast) {
                 <div class="flex items-center gap-2 mt-3 text-xs text-slate-500">
                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
                     <span class="truncate max-w-[150px]">${sanitizeHTML(ev.imovel.imobiliaria?.nome || ev.imovel.imobiliaria || 'Imobiliária')}</span>
+                    <span class="ml-auto">${badgePresenca(ev, isToday)}</span>
                 </div>
             </div>
         </div>
@@ -268,6 +272,9 @@ async function showVistoriaDetails(vistoria) {
                         <p class="text-sm font-bold text-white whitespace-nowrap">${vistoria.tipo}</p>
                     </div>
                 </div>
+
+                <!-- Check-in / Check-out -->
+                <div id="presenca-box"></div>
 
                 <!-- Dados do Imóvel -->
                 <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700/50">
@@ -391,6 +398,9 @@ async function showVistoriaDetails(vistoria) {
     `;
 
     openModal(modalHTML, 'max-w-md h-full md:h-auto');
+
+    // Check-in / check-out: ao mudar a situação, recarrega a lista para atualizar o card
+    renderPresenca(document.getElementById('presenca-box'), vistoria, () => loadAgendaList(currentFilter));
 
     // Carregamento dos dados auxiliares
     loadMural(vistoria.id);
