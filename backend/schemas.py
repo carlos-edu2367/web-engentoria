@@ -333,6 +333,24 @@ class PresencaAdminItem(BaseModel):
     valor_vistoriador: float = 0
     presenca: PresencaInfo
 
+class PresencaImobiliariaDisplay(BaseModel):
+    """O que a imobiliária vê do check-in/check-out: só horários e localizações.
+    Motivo de atraso, decisão da gestão e comissão são internos."""
+    checkin_em: Optional[datetime] = None
+    checkin_lat: Optional[float] = None
+    checkin_lng: Optional[float] = None
+    checkin_precisao: Optional[float] = None
+    checkout_em: Optional[datetime] = None
+    checkout_lat: Optional[float] = None
+    checkout_lng: Optional[float] = None
+    checkout_precisao: Optional[float] = None
+
+    class Config:
+        from_attributes = True
+
+class AgendaImobiliariaDisplay(AgendaDisplay):
+    presenca: Optional[PresencaImobiliariaDisplay] = None  # relação Agenda.presenca
+
 class AgendaVistoriadorDisplay(AgendaBase):
     id: UUID
     disponivel: bool

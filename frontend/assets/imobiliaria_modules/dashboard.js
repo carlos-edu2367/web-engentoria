@@ -441,6 +441,48 @@ function initCalendar() {
     calendar.render();
 }
 
+// --- Check-in / check-out do vistoriador (horário e local registrados pelo celular) ---
+const TZ_APP = 'America/Sao_Paulo';
+const horaApp = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: TZ_APP });
+const hojeApp = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ_APP });
+
+function linkLocal(lat, lng, precisao) {
+    if (typeof lat !== 'number' || typeof lng !== 'number') {
+        return '<span class="text-[11px] text-gray-500">localização não informada</span>';
+    }
+    const prec = typeof precisao === 'number' ? ` ±${Math.round(precisao)}m` : '';
+    return `<a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener"
+                class="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-cyan-400 hover:text-cyan-300 hover:underline">
+                <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                ver no mapa${prec}</a>`;
+}
+
+function blocoPresenca(props) {
+    const p = props.presenca;
+    const temCheckin = p && p.checkin_em;
+    if (!temCheckin) {
+        // Sem registro: só avisa no dia da vistoria (vistorias antigas não tinham check-in)
+        if (props.data !== hojeApp()) return '';
+        return `
+    <div class="bg-gray-900/60 border border-gray-700/50 rounded-lg p-3">
+        <span class="block text-[10px] text-gray-500 uppercase font-bold tracking-wider mb-1">Chegada do vistoriador</span>
+        <span class="text-sm text-gray-400">Check-in ainda não registrado.</span>
+    </div>`;
+    }
+    const celula = (titulo, iso, lat, lng, prec, vazio) => `
+        <div class="bg-gray-900/60 border border-gray-700/50 rounded-lg p-3">
+            <span class="block text-[10px] text-gray-500 uppercase font-bold tracking-wider mb-1">${titulo}</span>
+            ${iso
+                ? `<span class="block text-lg font-bold text-gray-100">${horaApp(iso)}</span>${linkLocal(lat, lng, prec)}`
+                : `<span class="text-sm text-gray-400">${vazio}</span>`}
+        </div>`;
+    return `
+    <div class="grid grid-cols-2 gap-4 text-sm">
+        ${celula('Check-in (chegada)', p.checkin_em, p.checkin_lat, p.checkin_lng, p.checkin_precisao, '')}
+        ${celula('Check-out (saída)', p.checkout_em, p.checkout_lat, p.checkout_lng, p.checkout_precisao, 'Vistoria em andamento')}
+    </div>`;
+}
+
 function showEventDetails(event) {
     const props = event.extendedProps;
     const endereco = props.imovel ? props.imovel.endereco : 'Endereço não disponível';
@@ -539,6 +581,8 @@ function showEventDetails(event) {
             <span class="block text-[10px] text-gray-500 uppercase font-bold tracking-wider mb-1">Mobilia</span>
             <span class="text-gray-200 font-medium">${mobilia}</span>
     </div>
+
+    ${blocoPresenca(props)}
                 
 
     <!-- Mural -->

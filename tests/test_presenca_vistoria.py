@@ -361,3 +361,25 @@ def test_somas_da_gestao_continuam_funcionando(api_client, admin_token, infra, c
     assert resp.status_code == 200, resp.text
     assert resp.json()["tolerancia_checkin_minutos"] == 20
     assert str(resp.json()["presenca_obrigatoria_desde"]) == str(DESDE)
+
+
+def test_imobiliaria_ve_horarios_e_locais(api_client, vistor_token, admin_token, grupo_token, nova_vistoria, relogio):
+    """A imobiliária vê hora e local do check-in/check-out, sem motivo de atraso nem decisão da gestão."""
+    agenda = nova_vistoria()
+    relogio(10, 30)
+    assert _checkin(api_client, vistor_token, agenda.id, justificativa="Trânsito").status_code == 200
+    api_client.put(f"{PRES}/{agenda.id}/liberacao", json={"aprovar": True, "observacao": "ok, avisou antes"},
+                   headers=_h(admin_token))
+    relogio(11, 20)
+    assert _checkout(api_client, vistor_token, agenda.id).status_code == 200
+
+    resp = api_client.get(f"/api/v1/imobiliaria/agenda?start_date={DIA}&end_date={DIA}", headers=_h(grupo_token))
+    assert resp.status_code == 200, resp.text
+    item = next(a for a in resp.json() if a["id"] == str(agenda.id))
+    p = item["presenca"]
+    assert p["checkin_lat"] == -15.79 and p["checkout_lat"] == -15.79
+    assert p["checkin_em"].startswith("2031-03-10T13:30")  # 10:30 em Brasília = 13:30 UTC
+    assert p["checkout_em"] is not None
+    for interno in ("liberacao_justificativa", "liberacao_obs_adm", "liberacao_status",
+                    "checkin_atrasado", "checkin_minutos_atraso", "comissao_liberada"):
+        assert interno not in p

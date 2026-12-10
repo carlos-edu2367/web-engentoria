@@ -215,7 +215,7 @@ def get_usuario_logado(current_user: models.GrupoImobiliaria = Depends(auth.get_
         "permissoes": current_user.permissoes,
     }
 
-@router.get("/agenda", response_model=List[schemas.AgendaDisplay], dependencies=[Depends(auth.require_acesso_vistorias)])
+@router.get("/agenda", response_model=List[schemas.AgendaImobiliariaDisplay], dependencies=[Depends(auth.require_acesso_vistorias)])
 def read_imobiliaria_agenda(start_date: date, end_date: date, db: Session = Depends(get_db), current_user: models.GrupoImobiliaria = Depends(auth.get_current_active_imobiliaria_group)):
     imobiliaria_ids = get_imobiliaria_ids_from_group(current_user)
     query = db.query(models.Agenda).join(models.Imovel).filter(
@@ -228,7 +228,8 @@ def read_imobiliaria_agenda(start_date: date, end_date: date, db: Session = Depe
     query = query.options(
         joinedload(models.Agenda.imovel).joinedload(models.Imovel.imobiliaria),
         joinedload(models.Agenda.imovel).joinedload(models.Imovel.cliente),
-        joinedload(models.Agenda.vistoriador)
+        joinedload(models.Agenda.vistoriador),
+        joinedload(models.Agenda.presenca)  # horários e localizações do check-in/check-out
     )
     vistorias = query.order_by(models.Agenda.data, models.Agenda.horario).all()
     
