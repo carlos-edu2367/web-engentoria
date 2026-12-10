@@ -383,3 +383,6 @@ def test_imobiliaria_ve_horarios_e_locais(api_client, vistor_token, admin_token,
     for interno in ("liberacao_justificativa", "liberacao_obs_adm", "liberacao_status",
                     "checkin_atrasado", "checkin_minutos_atraso", "comissao_liberada"):
         assert interno not in p
+    # Nota interna da gestão e quanto o vistoriador recebe também não saem para a imobiliária.
+    assert "observacao_privada" not in item and "valor_vistoriador" not in item
+    assert "valor_final_vistoria" in item and item["imovel"] is not None

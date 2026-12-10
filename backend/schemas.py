@@ -348,8 +348,22 @@ class PresencaImobiliariaDisplay(BaseModel):
     class Config:
         from_attributes = True
 
-class AgendaImobiliariaDisplay(AgendaDisplay):
+class AgendaImobiliariaDisplay(AgendaBase):
+    """Agenda vista pela imobiliária. Não herda de AgendaDisplay de propósito:
+    observacao_privada (nota interna da gestão) e valor_vistoriador (quanto o
+    vistoriador recebe) não podem sair para a imobiliária."""
+    id: UUID
+    disponivel: bool
+    tipo: Optional[str] = None
+    observacao_vistoriador: Optional[str] = None
+    valor_final_vistoria: Optional[float] = 0
+    nome_proprietario: Optional[str] = None
+    vistoriador: UsuarioDisplay | None
+    imovel: Optional[ImovelDisplay] = None
     presenca: Optional[PresencaImobiliariaDisplay] = None  # relação Agenda.presenca
+
+    class Config:
+        from_attributes = True
 
 class AgendaVistoriadorDisplay(AgendaBase):
     id: UUID

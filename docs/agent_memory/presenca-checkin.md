@@ -29,8 +29,8 @@ Pedido do cliente: o vistoriador faz check-in ao chegar na vistoria e check-out 
 - Testes: `tests/test_presenca_vistoria.py` (o "agora" é controlado por monkeypatch em `presenca.agora`).
 
 ## Visão da imobiliária (portal)
-- `GET /imobiliaria/agenda` responde `AgendaImobiliariaDisplay` (= `AgendaDisplay` + `presenca: PresencaImobiliariaDisplay`), com `joinedload(Agenda.presenca)`.
+- `GET /imobiliaria/agenda` responde `AgendaImobiliariaDisplay` (schema próprio, **não** herda de `AgendaDisplay`) + `presenca: PresencaImobiliariaDisplay`, com `joinedload(Agenda.presenca)`.
 - A imobiliária vê **só** horário e localização do check-in/check-out (lat/lng/precisão). Justificativa de atraso, decisão da gestão (liberação/abono) e comissão **não** vão para ela.
 - Modal do calendário (`frontend/assets/imobiliaria_modules/dashboard.js`, `blocoPresenca`): horário em America/Sao_Paulo + link "ver no mapa" (Google Maps). Sem check-in: aviso só se a vistoria é hoje; checkout vazio → "Vistoria em andamento".
 - Teste: `test_imobiliaria_ve_horarios_e_locais`.
-- Observação pré-existente (não alterada): `AgendaDisplay` já expõe à imobiliária campos internos como `observacao_privada` e `valor_vistoriador`.
+- Corrigido em 2026-12-10: antes a imobiliária recebia `observacao_privada` (nota interna da gestão) e `valor_vistoriador` porque a rota usava `AgendaDisplay`. Agora o schema próprio não tem esses campos; o teste confere. Só `/imobiliaria/agenda` usava `AgendaDisplay` para a imobiliária (as demais rotas que usam esse schema são admin).
