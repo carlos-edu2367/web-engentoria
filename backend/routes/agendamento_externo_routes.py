@@ -1,7 +1,7 @@
 # backend/routes/agendamento_externo_routes.py
 
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks, Request, UploadFile, File, Form
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import and_, or_
 from typing import List, Dict, Optional
@@ -101,9 +101,15 @@ def create_cliente_inline(
     ).first()
     
     if existing:
-        raise HTTPException(
+        # A listagem só traz clientes com imóvel no grupo, então a imobiliária pode
+        # não enxergar este cadastro. Devolve id e nome para ela poder reaproveitá-lo;
+        # telefone, CPF e saldo ficam de fora (podem ser de outra imobiliária).
+        return JSONResponse(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Cliente com e-mail {cliente.email} já existe."
+            content={
+                "detail": f"Cliente com e-mail {cliente.email} já existe.",
+                "cliente_existente": {"id": str(existing.id), "nome": existing.nome},
+            },
         )
 
     new_cliente = models.Cliente(**cliente.model_dump())

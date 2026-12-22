@@ -1,7 +1,7 @@
 import { api } from './api-imob.js';
 import { SolicitacoesService } from './solicitacoesService.js';
-import { openModal, closeModal, showNotification } from './utils.js';
-import { resolveWizardIds } from './wizard-state.js';
+import { openModal, closeModal, showNotification, escapeHtml } from './utils.js';
+import { extrairClienteExistente, resolveWizardIds } from './wizard-state.js';
 
 export const renderSchedulingPage = async (container) => {
     
@@ -52,7 +52,9 @@ export const renderSchedulingPage = async (container) => {
         if (!res.ok) { 
             const err = await res.json().catch(() => ({})); 
             const detailMsg = Array.isArray(err.detail) ? err.detail.map(e => `${e.loc.join('.')}: ${e.msg}`).join(', ') : (err.detail || 'Falha ao criar cliente.');
-            throw new Error(detailMsg); 
+            const erro = new Error(detailMsg);
+            erro.clienteExistente = extrairClienteExistente(res.status, err);
+            throw erro; 
         }
         return res.json();
     };
@@ -503,10 +505,10 @@ export const renderSchedulingPage = async (container) => {
         if(!p.length) return grid.innerHTML = `<div class="col-span-full py-10 text-center text-slate-500 glass-card rounded-xl">Nenhum encontrado.</div>`;
         grid.innerHTML = p.map((c,i) => `
             <div class="glass-card rounded-2xl p-5 anim-slide-up flex flex-col" style="animation-delay:${i*40}ms">
-                <div class="w-10 h-10 rounded-full bg-purple-900 border border-purple-500 flex items-center justify-center text-white font-bold mb-3">${(c.nome||'C').charAt(0).toUpperCase()}</div>
-                <h4 class="font-bold text-white truncate">${c.nome}</h4>
-                <p class="text-sm text-slate-400 truncate">${c.email||'--'}</p>
-                <p class="text-xs text-slate-500 mt-1 font-mono">${c.telefone1||'Sem telefone'}</p>
+                <div class="w-10 h-10 rounded-full bg-purple-900 border border-purple-500 flex items-center justify-center text-white font-bold mb-3">${escapeHtml((c.nome||'C').charAt(0).toUpperCase())}</div>
+                <h4 class="font-bold text-white truncate">${escapeHtml(c.nome)}</h4>
+                <p class="text-sm text-slate-400 truncate">${escapeHtml(c.email||'--')}</p>
+                <p class="text-xs text-slate-500 mt-1 font-mono">${escapeHtml(c.telefone1||'Sem telefone')}</p>
                 <div class="mt-4 pt-3 border-t border-slate-700/50 flex justify-end">
                     <button data-action="edit-cliente" data-id="${c.id}" class="inline-flex items-center gap-1.5 text-xs font-semibold py-1.5 px-3 rounded-lg bg-purple-600/20 hover:bg-purple-600/40 text-purple-300 border border-purple-500/30 transition-colors">
                         <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
@@ -530,7 +532,7 @@ export const renderSchedulingPage = async (container) => {
             <div class="glass-card glass-hover rounded-2xl p-5 anim-slide-up" style="animation-delay:${i*40}ms">
                 <span class="bg-blue-900/30 text-blue-300 px-2 py-1 rounded text-xs">REF: ${im.cod_imovel}</span>
                 <h4 class="font-bold text-slate-200 mt-2 text-sm">${im.endereco}</h4>
-                <div class="mt-3 pt-3 border-t border-slate-700/50 text-xs text-slate-400">${im.tamanho||0} m² | Vinculado: ${im.cliente?.nome||'--'}</div>
+                <div class="mt-3 pt-3 border-t border-slate-700/50 text-xs text-slate-400">${im.tamanho||0} m² | Vinculado: ${escapeHtml(im.cliente?.nome||'--')}</div>
             </div>`).join('');
             
         renderPagination(list.length, state.imoveisPage, 'pagination-imoveis', p => { state.imoveisPage=p; renderImoveisGrid(); });
@@ -592,7 +594,7 @@ export const renderSchedulingPage = async (container) => {
                         </div>
                         <div class="cursor-pointer hist-card-body">
                             <h4 class="font-bold text-white text-sm truncate">${item.imovel.cod_imovel} - ${(item.imovel.endereco||'').split(',')[0]}</h4>
-                            <p class="text-xs text-slate-400 mt-1 truncate">👤 ${item.cliente.nome}</p>
+                            <p class="text-xs text-slate-400 mt-1 truncate">👤 ${escapeHtml(item.cliente.nome)}</p>
                             <p class="text-xs text-purple-400 font-medium mt-1">📋 ${item.tipo_vistoria.replace('_', ' ')}</p>
                         </div>
                         ${podeEditar ? `
@@ -715,7 +717,7 @@ export const renderSchedulingPage = async (container) => {
                       title="Abrir WhatsApp" class="inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-lg text-xs font-semibold
                       bg-[#25D366]/10 text-[#25D366] border border-[#25D366]/30 hover:bg-[#25D366]/20 hover:border-[#25D366]/60 transition-all duration-200">
                       <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.117.554 4.102 1.523 5.823L.057 23.57a.75.75 0 00.92.92l5.747-1.466A11.943 11.943 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 21.75a9.693 9.693 0 01-4.944-1.354l-.355-.21-3.671.937.952-3.574-.23-.368A9.692 9.692 0 012.25 12C2.25 6.615 6.615 2.25 12 2.25S21.75 6.615 21.75 12 17.385 21.75 12 21.75z"/></svg>
-                      ${detalhes.cliente.telefone1}
+                      ${escapeHtml(detalhes.cliente.telefone1)}
                    </a>`
                 : `<p class="text-xs text-slate-500 mt-2 italic">Sem telefone cadastrado</p>`;
 
@@ -745,8 +747,8 @@ export const renderSchedulingPage = async (container) => {
                         <div class="grid grid-cols-2 gap-4">
                             <div class="bg-slate-900/50 p-4 rounded-xl border border-slate-700/50">
                                 <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Cliente</span>
-                                <p class="text-sm font-bold text-slate-200">${detalhes.cliente.nome}</p>
-                                <p class="text-xs text-slate-400 mt-1 truncate" title="${detalhes.cliente.email}">${detalhes.cliente.email}</p>
+                                <p class="text-sm font-bold text-slate-200">${escapeHtml(detalhes.cliente.nome)}</p>
+                                <p class="text-xs text-slate-400 mt-1 truncate" title="${escapeHtml(detalhes.cliente.email)}">${escapeHtml(detalhes.cliente.email)}</p>
                                 ${inlineWaBtnHtml}
                             </div>
                             <div class="bg-slate-900/50 p-4 rounded-xl border border-slate-700/50 flex flex-col justify-center items-center text-center">
@@ -868,7 +870,7 @@ export const renderSchedulingPage = async (container) => {
             contentContainer.innerHTML = `
                 <div class="text-left">
                     <h3 class="text-xl font-bold text-white mb-1">Editar Solicitação</h3>
-                    <p class="text-xs text-slate-400 mb-5">${detalhes.imovel.cod_imovel} · ${detalhes.cliente.nome}</p>
+                    <p class="text-xs text-slate-400 mb-5">${detalhes.imovel.cod_imovel} · ${escapeHtml(detalhes.cliente.nome)}</p>
 
                     <div class="space-y-4 max-h-[60vh] overflow-y-auto custom-scrollbar pr-2">
                         <div>
@@ -1000,32 +1002,64 @@ export const renderSchedulingPage = async (container) => {
     // 8. ACTIONS DOS FORMULÁRIOS
     // =========================================================================
     
+    // Deixa o cliente selecionado no passo 1 e avança para o imóvel
+    const usarClienteNoWizard = (cliente) => {
+        state.wizard.clienteId = cliente.id; state.wizard.clienteObj = cliente;
+        toggleWizardMode(1, 'select');
+        $('#wiz_cliente_id').value = cliente.id; $('#search_cliente_input').value = cliente.nome;
+        $('#btn-next-1').disabled = false; $('#btn-next-1').classList.remove('opacity-50', 'cursor-not-allowed');
+
+        state.wizard.step = 2; updateWizardUI();
+    };
+
+    // O e-mail já tem cadastro, mas a busca só mostra clientes com imóvel no grupo:
+    // oferece reaproveitar o cadastro em vez de travar a imobiliária no erro.
+    const confirmarClienteExistente = (cliente, email) => {
+        openModal(`
+            <div class="text-center py-4">
+                <h3 class="text-lg font-bold text-white mb-2">Este e-mail já tem cadastro</h3>
+                <p class="text-sm text-slate-400 mb-4 px-2">Confira se é a mesma pessoa. Se for, use este cadastro e siga para o imóvel.</p>
+                <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-4 mb-6 break-words">
+                    <p id="cli-existente-nome" class="font-bold text-white"></p>
+                    <p id="cli-existente-email" class="text-xs text-slate-400 mt-1"></p>
+                </div>
+                <div class="flex flex-col gap-3">
+                    <button type="button" id="btn-cli-existente-usar" class="w-full px-6 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-blue-600 text-white font-bold text-sm">Usar este cliente</button>
+                    <button type="button" id="btn-cli-existente-cancelar" class="w-full px-6 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-300 font-semibold text-sm transition-colors">Não é essa pessoa</button>
+                </div>
+            </div>
+        `);
+        // textContent: o nome pode ter sido digitado por outra imobiliária
+        document.getElementById('cli-existente-nome').textContent = cliente.nome;
+        document.getElementById('cli-existente-email').textContent = email;
+        document.getElementById('btn-cli-existente-cancelar').onclick = closeModal;
+        document.getElementById('btn-cli-existente-usar').onclick = () => {
+            closeModal();
+            switchTab('agendamento', true);
+            usarClienteNoWizard({ ...cliente, email });
+        };
+    };
+
     const handleCreateClienteWizard = async (e) => {
         const btn = e.target.closest('button');
+        const email = $('#wiz_add_cli_email').value.trim();
         btn.disabled = true; btn.innerHTML = 'Salvando...';
         try {
             const cpfVal = $('#wiz_add_cli_cpf')?.value.trim() || null;
             const payload = {
                 nome: $('#wiz_add_cli_nome').value.trim(),
-                email: $('#wiz_add_cli_email').value.trim(),
+                email,
                 telefone1: $('#wiz_add_cli_tel1').value.trim() || null,
                 cpf: cpfVal || null,
                 saldo_devedor_total: 0
             };
             if(!payload.nome || !payload.email) throw new Error("Preencha Nome e E-mail.");
             
-            const novoCli = await safeCreateCliente(payload);
-            state.wizard.clienteId = novoCli.id; state.wizard.clienteObj = novoCli;
-            
-            state.clientes = extractList(await safeGetClientes());
-            renderClientesGrid();
-
-            toggleWizardMode(1, 'select');
-            $('#wiz_cliente_id').value = novoCli.id; $('#search_cliente_input').value = novoCli.nome;
-            $('#btn-next-1').disabled = false; $('#btn-next-1').classList.remove('opacity-50', 'cursor-not-allowed');
-            
-            state.wizard.step = 2; updateWizardUI();
-        } catch(err) { showNotification(err.message, 'error'); } 
+            usarClienteNoWizard(await safeCreateCliente(payload));
+        } catch(err) {
+            if (err.clienteExistente) confirmarClienteExistente(err.clienteExistente, email);
+            else showNotification(err.message, 'error');
+        } 
         finally { btn.disabled = false; btn.innerHTML = 'Salvar e Continuar &rarr;'; }
     };
 
@@ -1052,8 +1086,10 @@ export const renderSchedulingPage = async (container) => {
             const novoIm = await safeCreateImovel(payload);
             state.wizard.imovelId = novoIm.id; state.wizard.imovelObj = novoIm;
             
-            state.imoveis = extractList(await safeGetImoveis());
-            renderImoveisGrid();
+            // Com o imóvel salvo, o cliente passa a fazer parte da listagem do grupo
+            const [resImoveis, resClientes] = await Promise.all([safeGetImoveis(), safeGetClientes()]);
+            state.imoveis = extractList(resImoveis); state.clientes = extractList(resClientes);
+            renderImoveisGrid(); renderClientesGrid();
 
             toggleWizardMode(2, 'select');
             $('#wiz_imovel_id').value = novoIm.id; $('#search_imovel_input').value = `${novoIm.cod_imovel} - ${novoIm.endereco.split(',')[0]}`;
@@ -1186,15 +1222,15 @@ export const renderSchedulingPage = async (container) => {
                         : (item.cod_imovel||'').toLowerCase().includes(t) || (item.endereco||'').toLowerCase().includes(t));
                 }
 
-                if(!filtered.length) return dropdown.innerHTML = `<div class="p-4 text-sm text-slate-400">Nenhum resultado.</div>`;
+                if(!filtered.length) return dropdown.innerHTML = `<div class="p-4 text-sm text-slate-400">Nenhum resultado.${isCli ? ' Clique em "Cadastrar Novo" e informe o e-mail: se o cliente já tiver cadastro, você poderá usá-lo.' : ''}</div>`;
 
                 dropdown.innerHTML = filtered.map(item => {
                     const display = isCli 
-                        ? `<div class="font-bold text-white">${item.nome}</div><div class="text-xs text-slate-400">${item.email}</div>`
+                        ? `<div class="font-bold text-white">${escapeHtml(item.nome)}</div><div class="text-xs text-slate-400">${escapeHtml(item.email)}</div>`
                         : `<div class="font-bold text-blue-300">REF: ${item.cod_imovel}</div><div class="text-xs text-slate-300 truncate">${item.endereco}</div>`;
                     const valueStr = isCli ? item.nome : `${item.cod_imovel} - ${(item.endereco||'').split(',')[0]}`;
 
-                    return `<div class="p-3 hover:bg-slate-700 cursor-pointer border-b border-slate-700/50 dropdown-item" data-id="${item.id}" data-val="${valueStr.replace(/"/g, '&quot;')}">${display}</div>`;
+                    return `<div class="p-3 hover:bg-slate-700 cursor-pointer border-b border-slate-700/50 dropdown-item" data-id="${item.id}" data-val="${escapeHtml(valueStr)}">${display}</div>`;
                 }).join('');
 
                 dropdown.querySelectorAll('.dropdown-item').forEach(el => el.addEventListener('click', (e) => {
@@ -1244,11 +1280,15 @@ export const renderSchedulingPage = async (container) => {
         document.querySelector('.btn-cancel').onclick = closeModal;
         document.getElementById('m-cli-form').onsubmit = async (e) => {
             e.preventDefault();
+            const email = e.target.m_cli_email.value.trim();
             try { 
-                await safeCreateCliente({nome:e.target.m_cli_nome.value, email:e.target.m_cli_email.value, telefone1:e.target.m_cli_tel1.value, saldo_devedor_total:0});
-                showNotification('Salvo!','success'); closeModal(); 
+                await safeCreateCliente({nome:e.target.m_cli_nome.value, email, telefone1:e.target.m_cli_tel1.value, saldo_devedor_total:0});
+                showNotification('Salvo! O cliente aparece na lista depois que tiver um imóvel.','success'); closeModal(); 
                 state.clientes = extractList(await safeGetClientes()); renderClientesGrid(); setupSearchableDropdowns(); 
-            } catch(err){ showNotification(err.message,'error'); }
+            } catch(err){
+                if (err.clienteExistente) confirmarClienteExistente(err.clienteExistente, email);
+                else showNotification(err.message,'error');
+            }
         };
     };
 
@@ -1310,7 +1350,7 @@ export const renderSchedulingPage = async (container) => {
                 <div class="flex gap-4"><input type="text" id="m_im_cod" placeholder="REF *" required class="w-1/2 input-glass rounded-xl p-3"><input type="number" id="m_im_tam" step="0.01" placeholder="m² *" required class="w-1/2 input-glass rounded-xl p-3"></div>
                 <input type="text" id="m_im_end" placeholder="Endereço *" required class="w-full input-glass rounded-xl p-3">
                 <select id="m_im_mob" required class="w-full input-glass rounded-xl p-3"><option value="sem_mobilia">Sem Mobília</option><option value="semi_mobiliado">Semi-Mobiliado</option><option value="mobiliado">Mobiliado</option></select>
-                <select id="m_im_cli" required class="w-full input-glass rounded-xl p-3"><option value="">Vincular Cliente...</option>${state.clientes.map(c=>`<option value="${c.id}">${c.nome}</option>`).join('')}</select>
+                <select id="m_im_cli" required class="w-full input-glass rounded-xl p-3"><option value="">Vincular Cliente...</option>${state.clientes.map(c=>`<option value="${c.id}">${escapeHtml(c.nome)}</option>`).join('')}</select>
                 <div class="flex justify-end gap-2 pt-4"><button type="button" class="btn-cancel px-4 py-2 text-slate-300">Cancelar</button><button type="submit" class="bg-blue-600 text-white px-6 py-2 rounded-xl">Salvar</button></div>
             </form></div>`);
             

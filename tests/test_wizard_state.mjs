@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+    extrairClienteExistente,
     isValidWizardId,
     normalizeWizardId,
     resolveWizardId,
@@ -62,6 +63,14 @@ test('valores dos campos ocultos prevalecem sobre o estado interno quando diverg
 
     assert.equal(result.clienteId, 'cliente-do-form');
     assert.equal(result.imovelId, 'imovel-do-form');
+});
+
+test('extrairClienteExistente só reconhece o 409 que identifica o cliente', () => {
+    const body = { detail: 'já existe', cliente_existente: { id: 'cliente-123', nome: 'Maria' } };
+    assert.deepEqual(extrairClienteExistente(409, body), { id: 'cliente-123', nome: 'Maria' });
+    assert.equal(extrairClienteExistente(409, { detail: 'já existe' }), null);
+    assert.equal(extrairClienteExistente(500, body), null);
+    assert.equal(extrairClienteExistente(409, {}), null);
 });
 
 test('resolveWizardId cai para o valor do estado quando o campo oculto é inválido', () => {

@@ -1,5 +1,11 @@
 // frontend/assets/imobiliaria_modules/utils.js
 
+// Texto vindo do banco que entra em innerHTML (cliente pode ter sido digitado por outra imobiliária)
+export function escapeHtml(valor) {
+    const mapa = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return String(valor ?? '').replace(/[&<>"']/g, (c) => mapa[c]);
+}
+
 export function openModal(content) {
     let modal = document.getElementById('modal-overlay');
     let contentContainer = modal ? modal.querySelector('#modal-content') : null;

@@ -17,6 +17,9 @@ if isinstance(current_user, models.GrupoImobiliaria):
 ```
 Este é o padrão canônico para "clientes do grupo". Reutilizado na feature de edição.
 
+## Cadastro com e-mail já existente
+A listagem do grupo não mostra clientes sem imóvel no grupo, mas o e-mail é único no sistema todo. Por isso o 409 de `POST /agendamento-externo/clientes` traz `cliente_existente` (só `id` e `nome`, nunca telefone/CPF/saldo) e a tela pergunta se deve usar aquele cadastro. O cliente entra na listagem do grupo quando ganha um imóvel nele. Coberto por `tests/test_cliente_existente.py`.
+
 ## Observação / dívida pré-existente (NÃO alterada nesta tarefa)
 `GET /imobiliaria/clientes` em `backend/routes/imobiliaria_routes.py` (~linha 1237) faz busca **GLOBAL** de clientes (sem filtro por grupo), usada no autocomplete de agendamento. É um vazamento de listagem entre tenants, porém é comportamento legado e fora do escopo desta tarefa. A edição usa endpoint próprio com isolamento.
 

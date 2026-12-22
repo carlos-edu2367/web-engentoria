@@ -16,6 +16,13 @@ export const resolveWizardId = (hiddenValue, stateValue) => {
     return normalizeWizardId(stateValue);
 };
 
+// Cliente devolvido pelo cadastro quando o e-mail já existe (409). Null se não for esse o caso.
+export const extrairClienteExistente = (status, body) => {
+    const cliente = body?.cliente_existente;
+    if (status !== 409 || !isValidWizardId(cliente?.id)) return null;
+    return { id: String(cliente.id), nome: cliente.nome || '' };
+};
+
 export const resolveWizardIds = ({ hiddenClienteId, hiddenImovelId, stateClienteId, stateImovelId }) => ({
     clienteId: resolveWizardId(hiddenClienteId, stateClienteId),
     imovelId: resolveWizardId(hiddenImovelId, stateImovelId)
