@@ -553,7 +553,8 @@ class ItemNaoConformidade(Base):
 
 
 # --- Check-in / check-out do vistoriador na vistoria (1 por agenda) ---
-# Regras em backend/presenca.py. A comissão da vistoria só é paga com presença válida:
+# Regras em backend/presenca.py. A comissão da vistoria só é paga com presença válida
+# (exceto ENTRADA, em que é opcional):
 # check-in até horário + tolerância e check-out; check-in atrasado precisa de liberação
 # do admin antes do check-out. O admin também pode abonar a presença.
 class PresencaVistoria(Base):

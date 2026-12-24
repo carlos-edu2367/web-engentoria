@@ -33,7 +33,7 @@ async function renderConfiguracoesPage(config) {
 
                     <div class="pt-4 border-t border-gray-700/50">
                         <h3 class="text-sm font-bold text-white mb-1">Check-in / check-out do vistoriador</h3>
-                        <p class="text-xs text-gray-500 mb-3">A comissão da vistoria só é paga com check-in e check-out. Check-in depois da tolerância precisa da sua liberação em Operações → Check-in Vistoriadores.</p>
+                        <p class="text-xs text-gray-500 mb-3">A comissão da vistoria só é paga com check-in e check-out, exceto nas vistorias de entrada, em que são opcionais. Check-in depois da tolerância precisa da sua liberação em Operações → Check-in Vistoriadores.</p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label for="tolerancia_checkin_minutos" class="block text-sm mb-1 text-gray-400">Tolerância para o check-in (minutos)</label>

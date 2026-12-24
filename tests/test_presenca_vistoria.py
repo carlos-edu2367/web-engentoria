@@ -8,6 +8,7 @@ Cobre:
   - atraso recusado: sem check-out e comissão retida
   - sem check-in: comissão retida até o admin abonar
   - vistoria anterior à data de exigência continua pagando sem presença
+  - vistoria de entrada: check-in/check-out sempre opcional
   - outro vistoriador não faz check-in na vistoria alheia
   - cancelar a vistoria descarta a presença do horário
 """
@@ -80,14 +81,14 @@ def vistor_token(infra):
 def nova_vistoria(db, infra, test_imovel, config_presenca):
     criadas = []
 
-    def _criar(dia=DIA, horario="10:00", valor=50):
+    def _criar(dia=DIA, horario="10:00", valor=50, tipo="SAIDA"):
         agenda = models.Agenda(
             vistoriador_id=infra["vistoriador"].id,
             imovel_id=test_imovel.id,
             data=dia,
             horario=horario,
             disponivel=False,
-            tipo="ENTRADA",
+            tipo=tipo,
             valor_final_vistoria=200,
             valor_vistoriador=valor,
         )
@@ -305,6 +306,35 @@ def test_checkin_opcional_antes_da_exigencia(api_client, vistor_token, admin_tok
     assert api_client.put(f"{PRES}/{agenda.id}/abonar", json={"observacao": "teste"}, headers=_h(admin_token)).status_code == 400
 
 
+def test_entrada_paga_sem_checkin(api_client, vistor_token, admin_token, nova_vistoria, relogio, test_imovel):
+    agenda = nova_vistoria(tipo="ENTRADA")  # depois da data de exigência
+    relogio(9, 50)
+    lista = api_client.get(f"{AGENDA}/?periodo=todos", headers=_h(vistor_token)).json()
+    info = next(a for a in lista if a["id"] == str(agenda.id))["presenca_info"]
+    assert info["situacao"] == "AGUARDANDO_CHECKIN"
+    assert info["exige_presenca"] is False
+    assert info["obrigatoria_desde"] is None
+    assert info["comissao_liberada"] is True
+
+    relogio(9, 0, dia=DIA + timedelta(days=1))  # passou sem check-in
+    rel = _relatorio(api_client, vistor_token)
+    assert _item_relatorio(rel, test_imovel.cod_imovel)["presenca_situacao"] == "NAO_EXIGIDA"
+    assert rel["total_comissao_vistorias"] == 50
+    assert rel["total_comissao_retida"] == 0
+    assert api_client.put(f"{PRES}/{agenda.id}/abonar", json={"observacao": "teste"}, headers=_h(admin_token)).status_code == 400
+
+
+def test_entrada_aceita_checkin_e_checkout_opcionais(api_client, vistor_token, nova_vistoria, relogio):
+    agenda = nova_vistoria(tipo="ENTRADA")
+    relogio(10, 0)
+    resp = _checkin(api_client, vistor_token, agenda.id)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["situacao"] == "EM_ANDAMENTO"
+    assert resp.json()["comissao_liberada"] is True  # sem check-out também paga
+    relogio(11, 0)
+    assert _checkout(api_client, vistor_token, agenda.id).json()["situacao"] == "CONCLUIDA"
+
+
 def test_outro_vistoriador_nao_faz_checkin(api_client, db, nova_vistoria, relogio):
     agenda = nova_vistoria()
     outro = models.Usuario(
@@ -339,6 +369,7 @@ def test_soma_sql_igual_a_regra_python(db, nova_vistoria, relogio, api_client, v
     a1 = nova_vistoria(horario="08:00", valor=10)   # concluída
     a2 = nova_vistoria(horario="09:00", valor=20)   # sem check-in
     a3 = nova_vistoria(horario="10:00", valor=40)   # abonada
+    a4 = nova_vistoria(horario="11:00", valor=80, tipo="ENTRADA")  # opcional, sem check-in
     relogio(8, 0)
     _checkin(api_client, vistor_token, a1.id)
     _checkout(api_client, vistor_token, a1.id)
@@ -346,10 +377,10 @@ def test_soma_sql_igual_a_regra_python(db, nova_vistoria, relogio, api_client, v
 
     from sqlalchemy import func
     total = db.query(func.sum(models.Agenda.valor_vistoriador)).filter(
-        models.Agenda.id.in_([a1.id, a2.id, a3.id]),
+        models.Agenda.id.in_([a1.id, a2.id, a3.id, a4.id]),
         presenca.condicao_comissao_liberada(DESDE),
     ).scalar()
-    assert float(total) == 50
+    assert float(total) == 130
 
 
 def test_somas_da_gestao_continuam_funcionando(api_client, admin_token, infra, config_presenca):

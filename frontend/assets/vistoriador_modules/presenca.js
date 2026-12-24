@@ -1,5 +1,6 @@
 // Check-in / check-out do vistoriador na vistoria (regras em backend/presenca.py).
 // A comissão só é paga com check-in (até o horário + tolerância) e check-out.
+// Na vistoria de entrada (e antes da data de exigência) é opcional e não afeta a comissão.
 // Check-in atrasado precisa de justificativa e de liberação da administração.
 
 import { api } from './api.js';
@@ -79,7 +80,7 @@ export function renderPresenca(container, vistoria, onChange) {
     }
     const opcional = !info.exige_presenca;
     const avisoOpcional = opcional
-        ? `<p class="text-xs font-bold text-teal-300 bg-teal-500/10 border border-teal-500/20 rounded-lg px-3 py-2">Opcional nesta vistoria: não muda o seu pagamento. Obrigatório a partir de ${fmtDia(info.obrigatoria_desde) || 'breve'}.</p>`
+        ? `<p class="text-xs font-bold text-teal-300 bg-teal-500/10 border border-teal-500/20 rounded-lg px-3 py-2">Opcional nesta vistoria: não muda o seu pagamento.${info.obrigatoria_desde ? ` Obrigatório a partir de ${fmtDia(info.obrigatoria_desde)}.` : ''}</p>`
         : '';
     const naoPaga = opcional ? '' : ' Esta vistoria não será paga.';
 
@@ -205,13 +206,13 @@ export function renderPresenca(container, vistoria, onChange) {
         case 'CONCLUIDA':
             container.innerHTML = caixa('bg-emerald-900/10 border-emerald-500/30', `
                 ${titulo}
-                <p class="text-sm text-emerald-200">Check-in às <b>${fmtHora(info.checkin_em)}</b> · Check-out às <b>${fmtHora(info.checkout_em)}</b>. ${opcional ? 'Teste registrado.' : 'Vistoria contabilizada.'}</p>
+                <p class="text-sm text-emerald-200">Check-in às <b>${fmtHora(info.checkin_em)}</b> · Check-out às <b>${fmtHora(info.checkout_em)}</b>. ${opcional ? 'Presença registrada.' : 'Vistoria contabilizada.'}</p>
             `);
             break;
         case 'ABONADA':
             container.innerHTML = caixa('bg-violet-900/10 border-violet-500/30', `
                 ${titulo}
-                <p class="text-sm text-violet-200">Presença validada pela administração. ${opcional ? 'Teste registrado.' : 'Vistoria contabilizada.'}</p>
+                <p class="text-sm text-violet-200">Presença validada pela administração. ${opcional ? 'Presença registrada.' : 'Vistoria contabilizada.'}</p>
             `);
             break;
         default:

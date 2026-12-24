@@ -15,6 +15,8 @@ Regras:
     antiga (comissão paga sem presença). Sem data configurada, a regra vale para todas.
     Nelas o check-in é opcional: aparece para a vistoria de hoje em diante e, se feito,
     segue o mesmo fluxo (inclusive liberação de atraso), mas não mexe na comissão.
+  - Vistoria de ENTRADA nunca exige presença, em qualquer data: check-in e check-out
+    são opcionais, como acima, e a comissão é sempre paga.
   - Localização (latitude/longitude/precisão do navegador) é opcional: se o celular não
     informar, o check-in é aceito e o admin vê que veio sem localização.
 
@@ -33,14 +35,17 @@ from . import models
 
 TZ_APP = ZoneInfo(os.getenv("TZ_APP", "America/Sao_Paulo"))
 
-# Tipos de agenda que são vistorias de verdade (pagam comissão e exigem presença)
+# Tipos de agenda que são vistorias de verdade (pagam comissão e têm check-in/check-out)
 TIPOS_VISTORIA = ['ENTRADA', 'SAIDA', 'CONFERENCIA', 'AVERIGUACAO', 'COMPLEMENTO_VISITA']
+# Vistorias em que o check-in/check-out é sempre opcional
+TIPOS_PRESENCA_OPCIONAL = ['ENTRADA']
+TIPOS_PRESENCA_OBRIGATORIA = [t for t in TIPOS_VISTORIA if t not in TIPOS_PRESENCA_OPCIONAL]
 
 TOLERANCIA_PADRAO = 15
 ANTECEDENCIA_MAXIMA = timedelta(minutes=60)
 
 # Situações calculadas (não gravadas)
-NAO_EXIGIDA = "NAO_EXIGIDA"                # não é vistoria, ou é anterior à exigência e passou sem check-in
+NAO_EXIGIDA = "NAO_EXIGIDA"                # não é vistoria, ou o check-in era opcional e passou sem ser feito
 AGUARDANDO_CHECKIN = "AGUARDANDO_CHECKIN"  # ainda dentro do prazo
 SEM_CHECKIN = "SEM_CHECKIN"                # prazo do check-in passou e nada foi feito
 LIBERACAO_PENDENTE = "LIBERACAO_PENDENTE"  # check-in atrasado aguardando o admin
@@ -73,7 +78,7 @@ def obter_config(db: Session) -> dict:
 
 
 def exige_presenca(agenda: models.Agenda, desde: Optional[date]) -> bool:
-    if agenda.tipo not in TIPOS_VISTORIA:
+    if agenda.tipo not in TIPOS_PRESENCA_OBRIGATORIA:
         return False
     return desde is None or agenda.data >= desde
 
@@ -132,8 +137,8 @@ def condicao_comissao_liberada(desde: Optional[date]):
             ),
         ),
     ))
-    # Tipos que não são vistoria (LIVRE, FECHADO, IMPRODUTIVA...) não são afetados
-    nao_exigida = or_(models.Agenda.tipo.is_(None), models.Agenda.tipo.notin_(TIPOS_VISTORIA))
+    # ENTRADA (opcional) e tipos que não são vistoria (LIVRE, FECHADO, IMPRODUTIVA...) não são afetados
+    nao_exigida = or_(models.Agenda.tipo.is_(None), models.Agenda.tipo.notin_(TIPOS_PRESENCA_OBRIGATORIA))
     if desde is not None:
         nao_exigida = or_(nao_exigida, models.Agenda.data < desde)
     return or_(nao_exigida, presenca_valida)
@@ -149,10 +154,12 @@ def resumo(agenda: models.Agenda, cfg: dict, momento: Optional[datetime] = None)
     p = agenda.presenca
     sit = situacao(agenda, cfg, momento)
     limite = limite_checkin(agenda, cfg["tolerancia"])
+    # Sem data para os tipos em que a presença nunca passa a ser obrigatória
+    desde = cfg["desde"] if agenda.tipo in TIPOS_PRESENCA_OBRIGATORIA else None
     return {
         "situacao": sit,
         "exige_presenca": exige_presenca(agenda, cfg["desde"]),
-        "obrigatoria_desde": cfg["desde"].isoformat() if cfg["desde"] else None,
+        "obrigatoria_desde": desde.isoformat() if desde else None,
         "comissao_liberada": comissao_liberada(agenda, cfg, momento),
         "tolerancia_minutos": cfg["tolerancia"],
         "checkin_liberado_em": _iso(horario_agendado(agenda) - ANTECEDENCIA_MAXIMA),

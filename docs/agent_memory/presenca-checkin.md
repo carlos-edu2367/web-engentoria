@@ -8,6 +8,7 @@ Pedido do cliente: o vistoriador faz check-in ao chegar na vistoria e check-out 
 - Check-out: só com check-in feito e, se atrasado, liberação `APROVADA`.
 - Admin: aprova/recusa o atraso (recusa exige motivo) ou abona a presença (`ABONADA`, ex.: celular sem bateria). Abono serve para qualquer situação sem comissão liberada.
 - Antes de `presenca_obrigatoria_desde` o check-in é **opcional**: aparece para vistorias de hoje em diante (aviso "não muda o seu pagamento"), segue o mesmo fluxo e não mexe na comissão. `situacao()` diz o estado do check-in; quem diz se paga é `comissao_liberada()` (não exigida = sempre paga). Passado sem check-in = `NAO_EXIGIDA` (bloco escondido).
+- Vistoria de **ENTRADA**: check-in/check-out sempre **opcional**, em qualquer data (`TIPOS_PRESENCA_OPCIONAL`, pedido do cliente em 2026-12-24). Mesmo comportamento do opcional acima; `obrigatoria_desde` vem `null`. A regra é calculada, então vale também para entradas passadas: comissão que estava retida é liberada.
 - Situação é calculada, não gravada: `NAO_EXIGIDA`, `AGUARDANDO_CHECKIN`, `SEM_CHECKIN`, `LIBERACAO_PENDENTE`, `RECUSADA`, `EM_ANDAMENTO`, `CONCLUIDA`, `ABONADA`. Com presença obrigatória, comissão liberada em `CONCLUIDA` e `ABONADA`.
 - Só vale para os tipos de vistoria (ENTRADA, SAIDA, CONFERENCIA, AVERIGUACAO, COMPLEMENTO_VISITA). O segundo horário de vistoria dupla (FECHADO, valor 0) não exige.
 - Fuso: `TZ_APP` (padrão `America/Sao_Paulo`); `tzdata` está no requirements.

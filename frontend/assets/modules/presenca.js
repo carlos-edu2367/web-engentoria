@@ -48,7 +48,7 @@ export async function initPresenca(container, AppState) {
         <div class="flex flex-wrap justify-between items-center gap-4 mb-6">
             <div>
                 <h1 class="text-3xl font-bold text-cyan-300">Check-in dos Vistoriadores</h1>
-                <p class="text-sm text-gray-400 mt-1">Chegada e saída nas vistorias. A comissão só é paga com check-in e check-out válidos.</p>
+                <p class="text-sm text-gray-400 mt-1">Chegada e saída nas vistorias. A comissão só é paga com check-in e check-out válidos, exceto nas vistorias de entrada, em que são opcionais.</p>
             </div>
         </div>
 
@@ -245,7 +245,7 @@ function linha(i, varioDias) {
             </td>
             <td class="py-2 pr-4 whitespace-nowrap">${checkin}</td>
             <td class="py-2 pr-4 whitespace-nowrap">${checkout}</td>
-            <td class="py-2 pr-4">${badge(p.situacao)}${!p.exige_presenca && p.situacao !== 'NAO_EXIGIDA' ? '<p class="text-[10px] text-gray-500 mt-0.5">opcional (antes da exigência)</p>' : ''}</td>
+            <td class="py-2 pr-4">${badge(p.situacao)}${!p.exige_presenca && p.situacao !== 'NAO_EXIGIDA' ? `<p class="text-[10px] text-gray-500 mt-0.5">opcional ${p.obrigatoria_desde ? '(antes da exigência)' : '(vistoria de entrada)'}</p>` : ''}</td>
             <td class="py-2 pr-4 text-right whitespace-nowrap ${p.comissao_liberada ? 'text-green-300' : 'text-gray-500 line-through'}"
                 title="${p.comissao_liberada ? 'Comissão liberada' : 'Retida até a presença ser válida'}">${fmtBRL(i.valor_vistoriador)}</td>
             <td class="py-2 text-right whitespace-nowrap space-x-1">${acao}</td>
@@ -271,7 +271,7 @@ const TEXTOS_MODAL = {
     },
     recusar: {
         titulo: 'Recusar check-in atrasado',
-        texto: 'O vistoriador não poderá fazer o check-out e a comissão desta vistoria fica retida. Você ainda pode abonar depois, se mudar de ideia.',
+        texto: 'O vistoriador não poderá fazer o check-out e a comissão desta vistoria fica retida, a não ser que o check-in seja opcional nela. Se ficar retida, você ainda pode abonar depois.',
         campo: 'Motivo da recusa', obrigatorio: true, botao: 'Recusar', cor: 'bg-red-700 hover:bg-red-600',
     },
     abonar: {
